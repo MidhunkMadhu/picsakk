@@ -99,6 +99,7 @@ export async function prepare(slide) {
     loadImage(slide.image), Promise.all((slide.elements || []).map(async el => {
       if (el.type === 'image') return loadImage(el.src);
       if (el.type === 'collage') {
+        if (el.photoLayers) return null;
         // Applying a collage creates a new slot list. Reuse its decoded photos between edits.
         if (!collageImages.has(el.slots)) {
           const pending = Promise.all(el.slots.map(slot => loadImage(slot.src)));
@@ -240,13 +241,15 @@ export function boxes(slide) {
   if (s.signature)
     result.push(
         {key: 'signature', x: s.margin, y: pageSize(slide).h - s.margin - 31, w: g.width - (s.numbers ? 113 : 0), h: 35});
+  if (slide.image && g.picture)
+    result.push({key:'photo', type:'image', x:s.margin, y:bodyY-g.picture, w:g.width, h:360});
   return result.concat((slide.elements || []).map((el, i) => ({...el, key: i})));
 }
 // Detach automatic text into positioned boxes in a single undoable edit.
 export function makeTextEditable(s, key) {
   const before = boxes(s), g = geometry(s), style = s.style, placed = [];
   let chosen = 0;
-  for (const item of before.filter(b => typeof b.key === 'string')) {
+  for (const item of before.filter(b => typeof b.key === 'string' && b.key !== 'photo')) {
     const k = item.key, footer = k === 'signature', title = k === 'title';
     const size = footer ? 23 : title ? Math.round(style.size * style.title_scale) : style.size;
     if (k === key) chosen = placed.length;
@@ -274,6 +277,7 @@ export function makeTextEditable(s, key) {
     });
   }
   if (s.image && style.image_mode === 'Above text') {
+    if (key === 'photo') chosen = placed.length;
     placed.push({
       type: 'image',
       src: s.image.startsWith('data:') ? s.image : 'data:image/png;base64,' + s.image,
@@ -532,7 +536,7 @@ export function paint(canvas, slide, index, total, assets, editingText = null) {
         drawCollage(ctx, el, assets?.extra[i]);
       } else if (el.type === 'image') {
         const image = assets?.extra[i];
-        if (image) drawPhoto(ctx, {x:0, y:0, w:el.w, h:el.h}, image, el, el.cover);
+        if (image) drawPhoto(ctx, {x:0, y:0, w:el.w, h:el.h}, image, el, el.cover, el.corner || 0);
       } else {
         drawTextElement(ctx, el, scale, i === editingText);
       }

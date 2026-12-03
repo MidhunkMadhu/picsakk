@@ -1,4 +1,4 @@
-import {arrangeSlots, bounded, collageLayouts, drawCollage, normalizeCrop, photoRect, slotRect} from './collage.js';
+import {arrangeSlots, bounded, collageLayouts, maxGridSide, normalizeCrop, photoRect, collagePhotoFrame, validGrid} from './collage.js';
 import {loadImage} from './render.js';
 
 const $ = id => document.getElementById(id);
@@ -36,49 +36,137 @@ function dividerMove(slots, index, axis) {
   };
 }
 
-export function editCollage({dialog, readFile, page, existing, apply}) {
-  const model = existing ? structuredClone(existing) : {
-    type: 'collage', x: 0, y: 0, w: page.w, h: page.h, layout: 'Grid',
-    gap: 12, corner: 0, frameColor: '#ffffff', slots: [emptySlot(), emptySlot()]
-  };
-  if (!existing) arrangeSlots(model.slots, model.layout);
-  dialog(existing ? 'Edit collage' : 'Create collage', `
-    <div id="collage-editor">
-      <div class="collage-preview"><div id="collage-board"><canvas aria-hidden="true"></canvas><div id="collage-hits"></div></div></div>
-      <div class="collage-tools">
-        <label>Layout<select id="collage-layout"></select></label>
-        <div class="pair"><button id="collage-add">＋ Photo slot</button><button id="collage-import">Add photos…</button></div>
-        <input hidden type="file" id="collage-files" multiple accept="image/png,image/jpeg,image/webp,image/gif">
-        <label>Dividers<input id="collage-gap" type="range" min="0" max="100"></label>
-        <label>Rounded corners<input id="collage-corner" type="range" min="0" max="300"></label>
-        <label>Frame color<input id="collage-frameColor" type="color"></label>
-        <h3 id="slot-heading"></h3>
-        <label>Zoom<input id="slot-zoom" type="range" min="1" max="8" step=".01"></label>
-        <div class="pair"><label>Horizontal crop<input id="slot-panX" type="range" min="0" max="1" step=".01"></label><label>Vertical crop<input id="slot-panY" type="range" min="0" max="1" step=".01"></label></div>
-        <div class="pair"><button id="slot-replace">Choose photo…</button><button id="slot-remove">Remove slot</button></div>
-        <p id="collage-message" role="status"></p><button id="collage-apply" class="primary">Apply collage</button>
-      </div>
-    </div>`);
-  const root = $('collage-editor'), board = $('collage-board'), hits = $('collage-hits');
-  const message = $('collage-message'), files = $('collage-files'), go = $('collage-apply');
-  const canvas = board.querySelector('canvas'), images = new Map();
-  let selected = 0, busy = false, importTarget = null;
-  const active = () => model.slots[selected];
-  const live = () => root.isConnected && $('dialog').open;
-  board.style.setProperty('--collage-ratio', String(model.w / model.h));
-  $('collage-layout').replaceChildren(...collageLayouts.map(v => new Option(v, v)));
-  $('collage-layout').value = model.layout;
+export function createCollage(dialog, page, make) {
+  const slots = Array.from({length: 4}, emptySlot);
+  arrangeSlots(slots, 'Grid', 2);
+  const model = {type: 'collage', x: 0, y: 0, w: page.w, h: page.h, layout: 'Grid',
+    gridRows: 2, gridColumns: 2, slots, gap: 12, corner: 0, frameColor: '#ffffff'};
+  chooseLayout(dialog, model, () => make(model), 'Make collage');
+}
 
+const templateSizes = {Grid: 4, Featured: 3, Rows: 3, Columns: 3, Filmstrip: 4,
+  Mosaic: 6, Pinwheel: 5, Postcards: 4, Freestyle: 4};
+
+function chooseLayout(dialog, model, apply, action = 'Use layout') {
+  const photoCount = model.slots.filter(s => s.src).length;
+  let layout = model.layout;
+  dialog('Choose collage layout', `
+    <div id="collage-picker">
+      <div id="collage-templates" role="group" aria-label="Layouts"></div>
+      <div class="pair" id="grid-size">
+        <label>Rows<input id="grid-rows" type="number" inputmode="numeric" min="1" max="${maxGridSide}" step="1"></label>
+        <label>Columns<input id="grid-columns" type="number" inputmode="numeric" min="1" max="${maxGridSide}" step="1"></label>
+      </div>
+      <p id="layout-summary" role="status"></p><button id="use-layout" class="primary">${action}</button>
+    </div>`);
+  const gallery = $('collage-templates'), rows = $('grid-rows'), cols = $('grid-columns');
+  gallery.style.setProperty('--layout-ratio', String(model.w / model.h));
+  const initialCols = model.gridColumns || Math.min(maxGridSide, Math.ceil(Math.sqrt(model.slots.length)));
+  cols.value = initialCols;
+  rows.value = model.gridRows || Math.min(maxGridSide, Math.ceil(model.slots.length / initialCols));
+  function countFor(name) {
+    if (name === 'Grid') return rows.valueAsNumber * cols.valueAsNumber;
+    if (name === 'Pinwheel') return 5;
+    return name === model.layout ? model.slots.length : Math.max(templateSizes[name], photoCount);
+  }
+  function refresh() {
+    const gridOK = validGrid(rows.valueAsNumber, cols.valueAsNumber);
+    for (const card of gallery.children) {
+      const name = card.dataset.layout, preview = card.firstElementChild;
+      card.setAttribute('aria-pressed', String(name === layout));
+      const count = countFor(name);
+      const unchanged = name === model.layout && (name !== 'Grid' ||
+          (rows.valueAsNumber === model.gridRows && cols.valueAsNumber === model.gridColumns));
+      const cells = unchanged ? model.slots :
+          Array.from({length: name === 'Grid' && !gridOK ? 0 : count}, emptySlot);
+      if (!unchanged) arrangeSlots(cells, name, cols.valueAsNumber);
+      preview.replaceChildren(...cells.map(s => {
+        const cell = document.createElement('span');
+        Object.assign(cell.style, {left: s.x*100+'%', top: s.y*100+'%', width: s.w*100+'%', height: s.h*100+'%'});
+        return cell;
+      }));
+    }
+    $('grid-size').hidden = layout !== 'Grid';
+    const count = countFor(layout), invalid = layout === 'Grid' && !gridOK;
+    $('use-layout').disabled = invalid || count < photoCount;
+    $('layout-summary').textContent = invalid ? 'Enter whole numbers from 1 to ' + maxGridSide + '.' :
+      count < photoCount ? 'This layout has ' + count + ' slots for your ' + photoCount + ' photos. Choose a larger layout.' :
+      count + (count === 1 ? ' photo slot' : ' photo slots');
+  }
+  for (const name of collageLayouts) {
+    const card = document.createElement('button'), preview = document.createElement('span');
+    card.type = 'button'; card.dataset.layout = name; preview.className = 'layout-preview';
+    preview.setAttribute('aria-hidden', 'true');
+    card.append(preview, document.createTextNode(name));
+    card.onclick = () => {layout = name; refresh();};
+    gallery.append(card);
+  }
+  rows.oninput = cols.oninput = refresh;
+  $('use-layout').onclick = () => {
+    const count = countFor(layout);
+    if ($('use-layout').disabled) return;
+    $('dialog').close();
+    if (layout === model.layout && (layout !== 'Grid' ||
+        (rows.valueAsNumber === model.gridRows && cols.valueAsNumber === model.gridColumns))) {
+      if (action === 'Make collage') apply();
+      return;
+    }
+    // Keep occupied slots and their crop settings when a smaller template is chosen.
+    let remove = model.slots.length - count;
+    model.slots = model.slots.filter(s => {
+      if (!s.src && remove > 0) { remove--; return false; }
+      return true;
+    });
+    while (model.slots.length < count) model.slots.push(emptySlot());
+    model.layout = layout;
+    model.gridRows = layout === 'Grid' ? rows.valueAsNumber : undefined;
+    model.gridColumns = layout === 'Grid' ? cols.valueAsNumber : undefined;
+    for (const slot of model.slots) delete slot.customFrame;
+    arrangeSlots(model.slots, layout, model.gridColumns);
+    apply();
+  };
+  refresh();
+  gallery.querySelector('[aria-pressed="true"]').focus();
+}
+
+export function editCollage({dialog, readFile, page, existing, save, finish, selectionChanged}) {
+  const model = existing;
+  const root = document.createElement('div'), board = document.createElement('div');
+  const bar = document.createElement('div');
+  bar.id = 'collage-toolbar';
+  bar.innerHTML = '<button id="collage-layout" aria-haspopup="dialog"></button><button id="collage-import">Add photos…</button><button id="collage-done">Finish collage</button>';
+  document.querySelector('.stage .mat').before(bar);
+  root.id = 'collage-editor'; root.className = 'controls collage-tools';
+  root.innerHTML = `
+      <label>Dividers<input id="collage-gap" type="range" min="0" max="100"></label>
+      <label>Rounded corners<input id="collage-corner" type="range" min="0" max="300"></label>
+      <label>Frame color<input id="collage-frameColor" type="color"></label>
+      <h3 id="slot-heading"></h3>
+      <label>Zoom<input id="slot-zoom" type="range" min="1" max="8" step=".01"></label>
+      <div class="pair"><label>Horizontal crop<input id="slot-panX" type="range" min="0" max="1" step=".01"></label><label>Vertical crop<input id="slot-panY" type="range" min="0" max="1" step=".01"></label></div>
+      <button id="slot-replace">Choose photo…</button>
+      <button id="collage-add">Add photo slot</button>
+      <input hidden type="file" id="collage-files" multiple accept="image/png,image/jpeg,image/webp,image/gif">`;
+  const message = document.createElement('p');
+  message.id = 'collage-message'; message.setAttribute('role', 'status'); bar.after(message);
+  $('selection-pane').before(root);
+  board.id = 'collage-overlay'; board.innerHTML = '<div id="collage-hits"></div>';
+  $('board').append(board);
+  $('hit-layer').inert = true;
+  $('insert-collage').setAttribute('aria-pressed', 'true');
+  Object.assign(board.style, {left:model.x/page.w*100+'%', top:model.y/page.h*100+'%',
+    width:model.w/page.w*100+'%', height:model.h/page.h*100+'%'});
+  const hits = $('collage-hits'), files = $('collage-files'), images = new Map();
+  const zoom = model.zoom || 1;
+  hits.style.transformOrigin = (model.panX ?? .5)*100+'% '+(model.panY ?? .5)*100+'%';
+  hits.style.transform = 'scale('+zoom+')';
+  let selected = 0, busy = false, importTarget = null;
+  const active = () => model.slots[selected], live = () => board.isConnected;
+  const fixed = () => !!model.gridRows || model.layout === 'Pinwheel';
   function paint() {
-    const width = Math.max(1, board.clientWidth), height = Math.max(1, board.clientHeight);
-    const density = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.round(width * density), h = Math.round(height * density);
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(w / model.w, 0, 0, h / model.h, 0, 0);
-    drawCollage(ctx, model, model.slots.map(s => images.get(s.src)));
+    const width = board.clientWidth;
     for (const el of hits.children) {
-      const index = +el.dataset.index, s = model.slots[index], r = slotRect(model, s);
+      const index = +el.dataset.index, s = model.slots[index], r = collagePhotoFrame(model, s);
       const x = r.x / model.w, y = r.y / model.h, sw = r.w / model.w, sh = r.h / model.h;
       if (!el.dataset.handle) {
         Object.assign(el.style, {left:x*100+'%', top:y*100+'%', width:sw*100+'%', height:sh*100+'%'});
@@ -103,8 +191,10 @@ export function editCollage({dialog, readFile, page, existing, apply}) {
       field.disabled = !s.src;
     }
     $('slot-replace').textContent = s.src ? 'Replace photo…' : 'Choose photo…';
-    $('slot-remove').disabled = model.slots.length === 1;
-    go.disabled = busy || !model.slots.some(s => s.src);
+    $('collage-layout').textContent = 'Choose layout · ' + (model.gridRows ? model.gridRows + ' × ' + model.gridColumns + ' Grid' : model.layout);
+    $('collage-add').hidden = fixed();
+    selectionChanged(!!s.src && !busy);
+    $('collage-import').disabled = busy || (fixed() && model.slots.every(s => s.src));
   }
   function rebuild() {
     const cells = [], handles = [];
@@ -119,12 +209,12 @@ export function editCollage({dialog, readFile, page, existing, apply}) {
     model.slots.forEach((s, i) => {
       const b = button(cells, i, (s.src ? 'Select' : 'Add') + ' photo ' + (i + 1));
       if (!s.src) { b.textContent = '+'; b.className = 'empty-slot'; }
-      if (model.layout === 'Freestyle') {
+      if (model.layout === 'Freestyle' || model.layout === 'Postcards') {
         if (i === selected) {
           button(handles, i, 'Move photo frame', 'move').textContent = '✥';
           button(handles, i, 'Resize photo frame', 'resize').textContent = '↘';
         }
-      } else {
+      } else if (i === selected) {
         if (s.x + s.w < .999999) button(handles, i, 'Resize vertical divider', 'x').textContent = '↔';
         if (s.y + s.h < .999999) button(handles, i, 'Resize horizontal divider', 'y').textContent = '↕';
       }
@@ -162,7 +252,7 @@ export function editCollage({dialog, readFile, page, existing, apply}) {
     };
     const image = images.get(s.src);
     if (!image) return null;
-    const frame = slotRect(model, s), r = photoRect(frame, image, s, true);
+    const frame = collagePhotoFrame(model, s), r = photoRect(frame, image, s, true);
     return (x, y) => {
       if (r.w > frame.w + .01) s.panX = bounded(before.panX - x * model.w / (r.w - frame.w), 0, 1, .5);
       if (r.h > frame.h + .01) s.panY = bounded(before.panY - y * model.h / (r.h - frame.h), 0, 1, .5);
@@ -176,41 +266,55 @@ export function editCollage({dialog, readFile, page, existing, apply}) {
     if (!move) return;
     selected = +b.dataset.index; controls(); paint();
     b.setPointerCapture(e.pointerId);
-    drag = {id:e.pointerId, x:e.clientX, y:e.clientY, move};
+    drag = {before: model.slots.map(s => ({...s})), moved:false, id:e.pointerId, x:e.clientX, y:e.clientY, move};
   };
   hits.onpointermove = e => {
     if (drag?.id !== e.pointerId) return;
-    drag.move((e.clientX-drag.x)/board.clientWidth, (e.clientY-drag.y)/board.clientHeight);
+    drag.moved = true;
+    drag.move((e.clientX-drag.x)/(board.clientWidth*zoom), (e.clientY-drag.y)/(board.clientHeight*zoom));
+    save(model, null, true);
     controls(); paint();
   };
-  hits.onpointerup = hits.onpointercancel = () => {drag = null;};
+  hits.onpointerup = hits.onpointercancel = e => {
+    if (drag?.id !== e.pointerId) return;
+    if (drag.moved) {
+      if (e.type === 'pointercancel') model.slots = drag.before;
+      save(model, null, e.type === 'pointercancel');
+    }
+    drag = null; controls(); paint();
+  };
   hits.onkeydown = e => {
     const b = e.target.closest('[data-handle]');
     if (!b || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) return;
     e.preventDefault();
     motion(b)((e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0) * .01,
               (e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0) * .01);
-    paint();
+    paint(); save(model);
   };
-  $('collage-layout').onchange = e => {
-    model.layout = e.target.value;
-    arrangeSlots(model.slots, model.layout); rebuild();
-  };
+  $('collage-done').onclick = finish;
+  $('collage-layout').onclick = () => chooseLayout(dialog, model, () => {
+    if (!live()) return;
+    selected = Math.min(selected, model.slots.length - 1);
+    rebuild(); save(model);
+  });
   $('collage-add').onclick = () => {
     selected = model.slots.push(emptySlot()) - 1;
-    arrangeSlots(model.slots, model.layout); rebuild();
+    arrangeSlots(model.slots, model.layout); rebuild(); save(model);
   };
-  $('slot-remove').onclick = () => {
-    model.slots.splice(selected, 1); selected = Math.min(selected, model.slots.length - 1);
-    arrangeSlots(model.slots, model.layout); rebuild();
-  };
+  function deletePhoto() {
+    if (!active().src || busy || drag) return;
+    delete active().customFrame;
+    Object.assign(active(), emptySlot());
+    rebuild(); save(model);
+    hits.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  }
   for (const key of ['gap','corner','frameColor']) {
     const field = $('collage-' + key);
     field.value = model[key];
-    field.oninput = () => {model[key] = field.type === 'color' ? field.value : +field.value; paint();};
+    field.oninput = () => {model[key] = field.type === 'color' ? field.value : +field.value; paint(); save(model, field);};
   }
   for (const key of ['zoom','panX','panY']) {
-    $('slot-' + key).oninput = e => {active()[key] = +e.target.value; paint();};
+    $('slot-' + key).oninput = e => {active()[key] = +e.target.value; paint(); save(model, e.target);};
   }
   $('collage-import').onclick = () => choose(null);
   $('slot-replace').onclick = () => choose(selected);
@@ -218,7 +322,10 @@ export function editCollage({dialog, readFile, page, existing, apply}) {
     const picked = [...files.files], target = importTarget;
     files.value = '';
     if (!picked.length) return;
-    busy = true; root.inert = true; controls(); message.textContent = 'Loading photos…';
+    if (target === null && fixed() && picked.length > model.slots.filter(s => !s.src).length) {
+      message.textContent = 'Choose a larger layout to fit these photos.'; return;
+    }
+    busy = true; root.inert = true; bar.inert = true; hits.inert = true; controls(); message.textContent = 'Loading photos…';
     try {
       const batch = [];
       for (const file of picked) {
@@ -236,16 +343,22 @@ export function editCollage({dialog, readFile, page, existing, apply}) {
         images.set(src, img); selected = i;
       }
       if (model.slots.length !== oldLength) arrangeSlots(model.slots, model.layout);
-      message.textContent = '';
+      save(model); message.textContent = '';
     } catch (e) { message.textContent = e.message; }
-    finally {busy = false; root.inert = false; if (live()) rebuild();}
+    finally {busy = false; root.inert = false; bar.inert = false; hits.inert = false; if (live()) rebuild();}
   };
-  go.onclick = () => {if (!busy) {apply(model); $('dialog').close();}};
   const observer = new ResizeObserver(paint);
   observer.observe(board);
-  $('dialog').addEventListener('close', () => observer.disconnect(), {once:true});
+
   rebuild();
   for (const src of new Set(model.slots.map(s => s.src).filter(Boolean))) {
     loadImage(src).then(img => {if (live()) {images.set(src, img); paint();}}).catch(e => {message.textContent = e.message;});
   }
+  function close() {
+    if (drag?.moved) save(model);
+    observer.disconnect(); board.remove(); bar.remove(); root.remove(); message.remove();
+    $('hit-layer').inert = false;
+    $('insert-collage').setAttribute('aria-pressed', 'false');
+  }
+  return {close, deletePhoto};
 }

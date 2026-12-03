@@ -58,10 +58,12 @@ export function normalizeElements(rows, style, lang, customFamilies, warnings, p
   return rows.map(el => {
     if (!el || !['text', 'image', 'sticker', 'collage'].includes(el.type)) throw Error('Unknown slide element.');
     const clamp = (n, min, max, base) => Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : base;
-    const w = clamp(el.w, 24, page.w, 360), h = clamp(el.h, 24, page.h, 120);
+    const minSide = el.type === 'image' && typeof el.cellId === 'string' ? .001 : 24;
+    const w = clamp(el.w, minSide, page.w, 360), h = clamp(el.h, minSide, page.h, 120);
     const box = {
       type: el.type,
       ...normalizeCrop(el),
+      rotation: clamp(el.rotation, -180, 180, 0),
       x: clamp(el.x, 0, page.w - w, 0),
       y: clamp(el.y, 0, page.h - h, 0),
       w,
@@ -75,7 +77,9 @@ export function normalizeElements(rows, style, lang, customFamilies, warnings, p
       if (typeof el.src !== 'string' ||
           !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/.test(el.src))
         throw Error('An inserted image is invalid.');
-      return {...box, src: el.src, cover: el.cover === true};
+      return {...box, src: el.src, cover: el.cover === true,
+        ...(typeof el.cellId === 'string' ? {cellId:el.cellId} : {}),
+        ...(Number.isFinite(el.corner) ? {corner:clamp(el.corner, 0, 300, 0)} : {})};
     }
     const color = /^#[0-9a-f]{6}$/i.test(el.color) ? el.color : style.foreground;
     if (el.type === 'sticker') {
@@ -109,7 +113,6 @@ export function normalizeElements(rows, style, lang, customFamilies, warnings, p
       borderColor: hex(el.borderColor, '#202421'),
       outlineWidth: clamp(el.outlineWidth, 0, 60, 0),
       outlineColor: hex(el.outlineColor, '#202421'),
-      rotation: clamp(el.rotation, -180, 180, 0),
       shadow: ['Text', 'Box'].includes(el.shadow) ? el.shadow : 'Off',
       shadowColor: hex(el.shadowColor, '#666666'),
       shadowBlur: clamp(el.shadowBlur, 0, 200, 12),

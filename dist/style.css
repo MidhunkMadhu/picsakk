@@ -838,13 +838,27 @@ body.expanded-editor #board {max-width:min(100%, calc(76dvh * var(--ratio, 1)))}
 .hit.text-hit .resize-grip.se {right:0;bottom:0;transform:translate(50%,50%)}
 #inline-frame {position:absolute;overflow:hidden;z-index:5}
 #inline-text {inset:0;width:100%;height:100%}
-dialog:has(#collage-editor) {width:min(920px,96vw)}
-#collage-editor {display:grid;grid-template-columns:minmax(0,1.7fr) minmax(210px,1fr);align-items:start;gap:18px}
-.collage-preview {position:sticky;top:0;display:grid;place-items:center;min-width:0;background:#edf0f5;padding:12px;border-radius:8px}
-#collage-board {position:relative;width:min(100%,calc(55dvh * var(--collage-ratio)));aspect-ratio:var(--collage-ratio);background:white;isolation:isolate}
-#collage-board canvas,#collage-hits {position:absolute;inset:0;width:100%;height:100%}
+#collage-overlay {position:absolute;overflow:hidden;z-index:5}
+#collage-hits {position:absolute;inset:0}
+#collage-toolbar {display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);background:#f6f7fb}
+#collage-toolbar button {min-height:36px}
+#collage-done {margin-left:auto}
+.stage:has(#collage-toolbar) #text-ribbon,
+.stage:has(#collage-toolbar) .insert-bar button:not(#insert-collage) {display:none}
+#insert-collage[aria-pressed=true] {color:var(--blue);background:#eef1ff}
+dialog:has(#collage-picker) {width:min(640px,95vw)}
+#collage-templates {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#collage-templates button {display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;justify-content:stretch;gap:5px;text-align:center;min-width:0;padding:7px;border:1px solid var(--line);border-radius:8px}
+#collage-templates button[aria-pressed=true] {outline:2px solid #4655ba;outline-offset:-2px;background:#eef0ff}
+.layout-preview {position:relative;display:block;width:min(100%,calc(var(--layout-ratio) * clamp(40px,8vh,74px)));aspect-ratio:var(--layout-ratio);background:#fff;overflow:hidden;border-radius:4px}
+.layout-preview span {position:absolute;box-sizing:border-box;border:1px solid white;background:#70959e}
+.layout-preview span:nth-child(3n+2) {background:#d8aa8a}
+.layout-preview span:nth-child(3n) {background:#9299bb}
+#grid-size {margin-top:12px}
+#grid-size[hidden] {display:none}
+#layout-summary {margin:8px 0}
 #collage-hits button {position:absolute;padding:0;min-height:0;border:0;border-radius:0;background:transparent;touch-action:none}
-#collage-hits .empty-slot {background:#e8eaf2;color:#43518a;font-size:clamp(16px,4vw,36px);font-weight:400}
+#collage-hits .empty-slot {background:white;box-shadow:inset 0 0 0 1px #c7ccda;color:#43518a;font-size:clamp(16px,4vw,36px);font-weight:400}
 #collage-hits button[aria-pressed=true] {outline:2px solid #5363e8;outline-offset:-2px}
 #collage-hits button[data-handle] {display:grid;place-items:center;width:25px;height:25px;transform:translate(-50%,-50%);border:1px solid #bac2e7;border-radius:50%;background:white;color:#2937a0;box-shadow:0 1px 3px #20232b44}
 #collage-hits [data-handle=x] {cursor:ew-resize}
@@ -857,8 +871,17 @@ dialog:has(#collage-editor) {width:min(920px,96vw)}
 #collage-message {margin:0;font-size:.85rem}
 #collage-message:empty {display:none}
 @media(max-width:620px) {
-  #collage-editor {grid-template-columns:minmax(0,1fr);gap:10px}
-  .collage-preview {position:relative;padding:8px}
-  #collage-board {width:min(100%,calc(35dvh * var(--collage-ratio)))}
+  #collage-toolbar button {min-height:44px}
+  #collage-templates {gap:6px}
   #text-ribbon {gap:4px;padding:5px 8px}
 }
+
+#group-frame {position:absolute;z-index:7;border:2px solid #354cdd;pointer-events:none}
+#group-frame .resize-grip,#group-frame .rotate-grip {pointer-events:auto}
+.rotate-grip {position:absolute;top:-29px;left:50%;transform:translateX(-50%);width:25px;height:25px;display:grid;place-items:center;background:white;color:#354cdd;border:1px solid currentColor;border-radius:50%;cursor:grab;touch-action:none}
+.hit.in-group {outline:1px solid #5363e8;outline-offset:-1px;cursor:move}
+.selection-marquee {position:absolute;z-index:9;pointer-events:none;background:#4565ec26;border:1px solid #425ad2}
+.mat.selecting-objects {touch-action:none;user-select:none;-webkit-user-select:none}
+#multi-select[aria-pressed=true] {background:#eef1ff;color:var(--blue);border-color:#94a1e9}
+.stage:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
+.group-move {position:absolute;bottom:-27px;left:50%;transform:translateX(-50%);pointer-events:auto;background:white;border:1px solid #354cdd;color:#354cdd;border-radius:4px;padding:1px 5px;cursor:move;touch-action:none}

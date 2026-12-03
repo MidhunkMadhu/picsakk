@@ -4,7 +4,7 @@ import {readDraft, writeDraft} from './draft.js';
 import {showExport} from './export-panel.js';
 import {fillLanguageMenu, languages} from './font-catalog.js';
 import {blankProject, displayProjectName, openProject} from './project.js';
-import {families, fitElement, fits, paginate, paint, prepare, registerCustom} from './render.js';
+import {fitElement, fits, paginate, paint, prepare, registerCustom} from './render.js';
 import {canPickFolder, destination, nativeApp, nativeCall, safeName} from './save.js';
 import {attachSurface} from './surface.js';
 
@@ -175,12 +175,9 @@ function sync() {
   $('format-size').textContent = width + ' × ' + height + ' px';
   $('board').style.setProperty('--ratio', width / height);
   sizePreview();
-  $('title').value = slide.title;
-  $('body').value = slide.text;
   fillLanguageMenu($('lang'), slide.lang);
   const fonts = [...new Set([...langOf().fonts, ...customNames, s.family])];
   options($('family'), fonts.map(f => [f, f]), s.family);
-  $('title').lang = $('body').lang = slide.lang;
   $('size').value = $('size-n').value = s.size;
   for (const field of styleFields) {
     const el = $(field);
@@ -281,8 +278,6 @@ async function render(all = false) {
     const c = !slideRail.hidden && $('slides').children[i]?.querySelector('canvas');
     if (c) paint(c, slide, i, slides.length, img);
     if (i === index) {
-      const stack = families(slide).map(name => JSON.stringify(name)).join(',') + ', sans-serif';
-      $('body').style.fontFamily = $('title').style.fontFamily = stack;
       previewSlide = slide;
       previewAssets = img;
       previewGesture();
@@ -292,7 +287,7 @@ async function render(all = false) {
           [slide.title, slide.text, ...slide.elements.filter(el => el.type === 'text').map(el => el.text)]
                   .filter(Boolean)
                   .join('. ') ||
-              'Blank slide');
+              (slide.elements.some(el => el.type === 'collage') ? 'Photo collage' : 'Blank slide'));
       const overflow = !fits(slide);
       $('preview-count').textContent =
           overflow ? 'Text overflows · use Fit text' : 'Slide ' + (i + 1) + ' of ' + slides.length;
@@ -318,11 +313,6 @@ function edited(field = null) {
   changed(field);
   render();
 }
-for (const [id, field] of [['body', 'text'], ['title', 'title']])
-  $(id).oninput = e => {
-    current()[field] = e.target.value;
-    edited(e.target);
-  };
 $('lang').onchange = e => {
   const s = current();
   s.lang = e.target.value;
@@ -664,9 +654,11 @@ $('export').onclick = () => showExport(project, index, dialog, status);
 if (nativeApp === 'Android') {
   document.body.classList.add('android-editor');
   const modal = $('dialog'), editor = $('inline-text'), deleteObject = $('layer-delete');
+  const multiSelect = $('multi-select');
   const updateBack = () => window.CarouselAndroid.setEditorBackEnabled(
-      modal.open || !editor.hidden || !deleteObject.hidden);
+      modal.open || !editor.hidden || !deleteObject.hidden || multiSelect.getAttribute('aria-pressed') === 'true');
   const observer = new MutationObserver(updateBack);
+  observer.observe(multiSelect, {attributes:true, attributeFilter:['aria-pressed']});
   observer.observe(modal, {attributes: true, attributeFilter: ['open']});
   for (const control of [editor, deleteObject])
     observer.observe(control, {attributes: true, attributeFilter: ['hidden']});
@@ -676,7 +668,7 @@ if (nativeApp === 'Android') {
       if (modal.dispatchEvent(new Event('cancel', {cancelable: true}))) modal.close();
     } else if (!$('inline-text').hidden) {
       $('inline-text').blur();
-    } else if (!deleteObject.hidden) {
+    } else if (!deleteObject.hidden || multiSelect.getAttribute('aria-pressed') === 'true') {
       surface.reset();
       surface.drawHits();
     }

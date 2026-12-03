@@ -25,7 +25,6 @@ It works on phone and computer, and it keeps working without internet after your
 | 📱 **Android** | [**Download APK**](https://github.com/MidhunkMadhu/picsakk/releases/latest/download/Picsakk-Android.apk) | Open the file on your phone and tap **Install**. If Android asks, allow installs from this source. |
 | 🍎 **Mac** | [**Download for Mac**](https://github.com/MidhunkMadhu/picsakk/releases/latest/download/Picsakk-macOS.zip) | Unzip it and drag **Picsakk** into **Applications**. The first time, right-click the app and choose **Open**. |
 | 🐧 **Linux** | [**Download for Linux**](https://github.com/MidhunkMadhu/picsakk/releases/latest/download/Picsakk-Linux.tar.gz) | Extract it, open a terminal in the folder, and run `sh install.sh`. |
-| 💻 **Any computer** | [**Download HTML file**](https://github.com/MidhunkMadhu/picsakk/releases/latest/download/Picsakk.html) | Double-click it to open it in your browser. It works offline. |
 
 All downloads are also on the [Releases page](https://github.com/MidhunkMadhu/picsakk/releases/latest).
 
