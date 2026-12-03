@@ -4,6 +4,36 @@ import {loadImage} from './render.js';
 const $ = id => document.getElementById(id);
 const emptySlot = () => ({src: '', ...normalizeCrop()});
 
+async function readCollagePhoto(file, readFile) {
+  // Gallery providers can return a JPEG or PNG with an empty or generic MIME type.
+  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const tag = String.fromCharCode(...header);
+  let type;
+  if (header[0] === 255 && header[1] === 216 && header[2] === 255) type = 'image/jpeg';
+  else if (tag.startsWith('\x89PNG\r\n\x1a\n')) type = 'image/png';
+  else if (tag.startsWith('GIF87a') || tag.startsWith('GIF89a')) type = 'image/gif';
+  else if (tag.startsWith('RIFF') && tag.slice(8) === 'WEBP') type = 'image/webp';
+  if (type) return readFile(file.slice(0, file.size, type));
+
+  // Preserve other gallery raster formats as PNG when the device can decode them.
+  if (tag.slice(4, 8) === 'ftyp' || tag.startsWith('BM')) {
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(file);
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(1, 4096 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (png) return readFile(png);
+    } catch {
+      // Some gallery formats are only readable by the gallery itself.
+    } finally { bitmap?.close(); }
+  }
+  throw Error('Could not open ' + (file.name || 'this photo') + '. Choose a JPEG, PNG, WebP or GIF.');
+}
+
 function dividerMove(slots, index, axis) {
   const size = axis === 'x' ? 'w' : 'h', other = axis === 'x' ? 'y' : 'x', span = axis === 'x' ? 'h' : 'w';
   const base = slots[index], edge = base[axis] + base[size];
@@ -157,6 +187,7 @@ export function editCollage({dialog, readFile, page, existing, save, finish, sel
   Object.assign(board.style, {left:model.x/page.w*100+'%', top:model.y/page.h*100+'%',
     width:model.w/page.w*100+'%', height:model.h/page.h*100+'%'});
   const hits = $('collage-hits'), files = $('collage-files'), images = new Map();
+  if (window.CarouselAndroid) files.accept = 'image/*';
   const zoom = model.zoom || 1;
   hits.style.transformOrigin = (model.panX ?? .5)*100+'% '+(model.panY ?? .5)*100+'%';
   hits.style.transform = 'scale('+zoom+')';
@@ -226,14 +257,15 @@ export function editCollage({dialog, readFile, page, existing, save, finish, sel
     if (busy) return;
     importTarget = index;
     files.multiple = index === null;
+    files.value = '';
     files.click();
   }
   hits.onclick = e => {
     const b = e.target.closest('button');
     if (!b || b.dataset.handle) return;
     selected = +b.dataset.index;
-    if (!active().src) choose(selected);
     rebuild();
+    if (!active().src) choose(selected);
   };
   function motion(b) {
     const index = +b.dataset.index, s = model.slots[index], handle = b.dataset.handle;
@@ -320,7 +352,6 @@ export function editCollage({dialog, readFile, page, existing, save, finish, sel
   $('slot-replace').onclick = () => choose(selected);
   files.onchange = async () => {
     const picked = [...files.files], target = importTarget;
-    files.value = '';
     if (!picked.length) return;
     if (target === null && fixed() && picked.length > model.slots.filter(s => !s.src).length) {
       message.textContent = 'Choose a larger layout to fit these photos.'; return;
@@ -329,8 +360,7 @@ export function editCollage({dialog, readFile, page, existing, save, finish, sel
     try {
       const batch = [];
       for (const file of picked) {
-        if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw Error('Choose PNG, JPEG, WebP or GIF photos.');
-        const src = await readFile(file), img = await loadImage(src);
+        const src = await readCollagePhoto(file, readFile), img = await loadImage(src);
         if (!live()) return;
         batch.push({src, img});
       }
@@ -345,7 +375,7 @@ export function editCollage({dialog, readFile, page, existing, save, finish, sel
       if (model.slots.length !== oldLength) arrangeSlots(model.slots, model.layout);
       save(model); message.textContent = '';
     } catch (e) { message.textContent = e.message; }
-    finally {busy = false; root.inert = false; bar.inert = false; hits.inert = false; if (live()) rebuild();}
+    finally {files.value = ''; busy = false; root.inert = false; bar.inert = false; hits.inert = false; if (live()) rebuild();}
   };
   const observer = new ResizeObserver(paint);
   observer.observe(board);

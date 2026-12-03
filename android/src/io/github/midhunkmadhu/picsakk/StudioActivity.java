@@ -2,6 +2,8 @@ package io.github.midhunkmadhu.picsakk;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -22,6 +24,8 @@ import org.json.JSONObject;
 import java.io.OutputStream;
 import java.io.IOException;
 import java.util.UUID;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 public final class StudioActivity extends Activity {
     private static final String ENTRY = "file:///android_asset/Studio.html";
@@ -85,20 +89,51 @@ public final class StudioActivity extends Activity {
         editor.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> result,
                                                         FileChooserParams params) {
-                if (pendingPick != null) pendingPick.onReceiveValue(null);
+                if (pendingPick != null) {
+                    result.onReceiveValue(null);
+                    return true;
+                }
                 pendingPick = result;
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
-                String[] types = params.getAcceptTypes();
-                intent.setType(types.length == 1 && types[0].contains("/") ? types[0] : "*/*");
-                if (types.length > 1) intent.putExtra(Intent.EXTRA_MIME_TYPES, types);
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
-                try { startActivityForResult(intent, PICK_FILE); }
-                catch (RuntimeException e) { pendingPick.onReceiveValue(null); pendingPick = null; }
+                boolean multiple = params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+                try {
+                    openFilePicker(params.getAcceptTypes(), multiple);
+                } catch (RuntimeException e) {
+                    pendingPick = null;
+                    result.onReceiveValue(null);
+                    android.widget.Toast.makeText(StudioActivity.this, "Could not open the file picker.", android.widget.Toast.LENGTH_LONG).show();
+                }
                 return true;
             }
         });
         editor.addJavascriptInterface(new ExportBridge(), "CarouselAndroid");
         editor.loadUrl(ENTRY);
+    }
+
+    private void openFilePicker(String[] accepted, boolean multiple) {
+        Set<String> types = new LinkedHashSet<>();
+        for (String entry : accepted) {
+            for (String part : entry.split(",")) {
+                String type = part.trim();
+                if (type.contains("/")) types.add(type);
+            }
+        }
+        boolean photos = types.size() == 1 && types.contains("image/*");
+        if (photos && Build.VERSION.SDK_INT >= 33) {
+            Intent picker = new Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*");
+            if (multiple) picker.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit());
+            try {
+                startActivityForResult(picker, PICK_FILE);
+                return;
+            } catch (ActivityNotFoundException ignored) {
+                // Fall back to the document picker on devices without the photo picker.
+            }
+        }
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .setType(types.size() == 1 ? types.iterator().next() : "*/*");
+        if (types.size() > 1) intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+        startActivityForResult(intent, PICK_FILE);
     }
 
     private static String name(String value) throws IOException {
@@ -269,18 +304,20 @@ public final class StudioActivity extends Activity {
         super.onActivityResult(request, result, data);
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (request == PICK_FILE && pendingPick != null) {
-            android.content.ClipData items = result == RESULT_OK && data != null ? data.getClipData() : null;
-            java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
+            ClipData items = result == RESULT_OK && data != null ? data.getClipData() : null;
+            Set<Uri> picked = new LinkedHashSet<>();
             if (items != null) {
                 for (int i = 0; i < items.getItemCount(); i++) {
                     Uri item = items.getItemAt(i).getUri();
                     if (item != null && "content".equals(item.getScheme())) picked.add(item);
                 }
-            } else if (uri != null && "content".equals(uri.getScheme())) {
-                picked.add(uri);
             }
-            pendingPick.onReceiveValue(picked.isEmpty() ? null : picked.toArray(new Uri[0]));
+            if (uri != null && "content".equals(uri.getScheme())) picked.add(uri);
+            ValueCallback<Uri[]> callback = pendingPick;
             pendingPick = null;
+            callback.onReceiveValue(picked.isEmpty() ? null : picked.toArray(new Uri[0]));
+            if (result == RESULT_OK && picked.isEmpty())
+                android.widget.Toast.makeText(this, "The picker did not return a readable file.", android.widget.Toast.LENGTH_LONG).show();
         }
         if (request == PICK_BRAND && brandRequest != 0) {
             int id = brandRequest; brandRequest = 0; acceptBrand(uri,id);
