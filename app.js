@@ -1,0 +1,705 @@
+import {attachWindowControls} from './window-controls.js';
+import {pageSize, resizePage, setPreviewSize} from './dimensions.js';
+import {readDraft, writeDraft} from './draft.js';
+import {showExport} from './export-panel.js';
+import {fillLanguageMenu, languages} from './font-catalog.js';
+import {blankProject, openProject} from './project.js';
+import {families, fitElement, fits, paginate, paint, prepare, registerCustom} from './render.js';
+import {canPickFolder, destination, nativeApp, nativeCall, safeName} from './save.js';
+import {attachSurface} from './surface.js';
+
+const $ = id => document.getElementById(id);
+const paths = {
+  image: 'M3 4h18v16H3z M3 16l5-5 5 5 3-3 5 5 M15 8h1',
+  spark: 'M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z',
+  pen: 'M3 18c4-5 8-11 13-14 3-2 5 0 2 4-4 5-11 10-13 9s3-5 5-3l1 3c3 2 4-4 6-2l1 2h3',
+  install: 'M12 3v11m-4-4 4 4 4-4 M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4',
+  download: 'M12 3v12m-5-5 5 5 5-5 M4 16v4h16v-4',
+  folder: 'M3 7V5h7l2 3h9v12H3z',
+  square: 'M4 4h16v16H4z',
+  plus: 'M12 5v14 M5 12h14',
+  sidebar: 'M3 4h18v16H3z M9 4v16 M5 8h2 M5 12h2 M5 16h2',
+  layers: 'm3 8 9-5 9 5-9 5z M3 12l9 5 9-5 M3 16l9 5 9-5',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  left: 'm14 6-6 6 6 6',
+  right: 'm10 6 6 6-6 6',
+  copy: 'M8 8h12v13H8z M16 5V3H4v13h1',
+  trash: 'M3 6h18 M9 6V3h6v3 M6 6l1 14h10l1-14 M10 10v6m4-6v6',
+  sliders: 'M4 7h8m4 0h4 M4 17h3m5 0h8 M12 4v6 M9 14v6',
+  type: 'M4 6V4h16v2 M12 4v16 M8 20h8',
+  palette:
+      'M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-4c-2-2 0-3 2-3h2c5-1 2-11-6-11z M7 10h.1 M10 7h.1 M15 7h.1 M17 10h.1',
+  fit: 'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
+  close: 'm6 6 12 12M18 6 6 18'
+};
+for (const el of document.querySelectorAll('[data-icon]')) {
+  el.outerHTML =
+      '<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+      paths[el.dataset.icon] + '"/></svg>';
+}
+let surface, dirty = false, ready = false, storedSnapshot, group = null, lastEdit = 0;
+const history = [], future = [];
+let project = blankProject(), index = 0, renderId = 0, timer, installPrompt = null;
+const customNames = [], styleFields = [
+  'background', 'foreground', 'accent', 'art', 'align', 'vertical', 'margin', 'line_height', 'paragraph_gap',
+  'bold', 'signature', 'numbers', 'image_mode', 'image_opacity', 'backgroundOpacity', 'backgroundBlur',
+  'photoOpacity', 'photoBlur'
+];
+const current = () => project.slides[index];
+const langOf = () => languages.find(l => l.id === current().lang);
+const pad = n => String(n).padStart(2, '0');
+function status(msg = '', error = false) {
+  $('status').textContent = msg;
+  $('status').classList.toggle('error', error);
+}
+function report(err) {
+  status(err.message || String(err), true);
+}
+let writing = null;
+async function saveDraft() {
+  clearTimeout(timer);
+  if (writing) {
+    if (!await writing) return false;
+    return dirty ? saveDraft() : true;
+  }
+  if (!ready || !dirty) return true;
+  dirty = false;
+  writing =
+      writeDraft(projectSnapshot())
+          .then(() => true)
+          .catch(() => {
+            dirty = true;
+            status('Draft storage is unavailable. Use Project options → Save project before closing.', true);
+            return false;
+          })
+          .finally(() => {
+            writing = null;
+          });
+  if (!await writing) return false;
+  return dirty ? saveDraft() : true;
+}
+function projectSnapshot() {
+  return {
+    ...project,
+    slides: project.slides.map(s => ({...s, style: {...s.style}, elements: s.elements.map(e => ({...e}))}))
+  };
+}
+function record() {
+  return {project: projectSnapshot(), index};
+}
+function updateHistory() {
+  $('undo').disabled = !history.length;
+  $('redo').disabled = !future.length;
+}
+function changed(field = null) {
+  const now = performance.now();
+  if (!field || field !== group || now - lastEdit > 900) {
+    history.push(storedSnapshot);
+    if (history.length > 35) history.shift();
+  }
+  storedSnapshot = record();
+  group = field;
+  lastEdit = now;
+  future.length = 0;
+  updateHistory();
+  dirty = true;
+  clearTimeout(timer);
+  timer = setTimeout(saveDraft, 250);
+}
+function travel(from, to) {
+  if (!from.length) return;
+  to.push(record());
+  const state = from.pop();
+  project = state.project;
+  selectSlide(Math.min(state.index, project.slides.length - 1));
+  storedSnapshot = record();
+  group = null;
+  dirty = true;
+  saveDraft();
+  updateHistory();
+}
+function resetHistory() {
+  history.length = future.length = 0;
+  storedSnapshot = record();
+  group = null;
+  updateHistory();
+}
+function replaceProject(next) {
+  clearTimeout(timer);
+  project = next;
+  selectSlide(0);
+  resetHistory();
+  dirty = true;
+  saveDraft();
+}
+$('undo').onclick = () => travel(history, future);
+$('redo').onclick = () => travel(future, history);
+document.addEventListener('keydown', e => {
+  if (e.isComposing || $('dialog').open || e.altKey || !(e.ctrlKey || e.metaKey)) return;
+  if (e.key.toLowerCase() === 'z' && !e.target.matches('textarea,input')) {
+    e.preventDefault();
+    e.shiftKey ? travel(future, history) : travel(history, future);
+  }
+});
+window.addEventListener('pagehide', saveDraft);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveDraft();
+});
+window.carouselFlush = saveDraft;
+function options(select, items, value) {
+  select.replaceChildren(...items.map(([id, label]) => new Option(label, id)));
+  select.value = value;
+}
+function sync() {
+  const slide = current(), s = slide.style;
+  const {width, height} = pageSize(slide);
+  $('format-size').textContent = width + ' × ' + height + ' px';
+  $('board').style.setProperty('--ratio', width / height);
+  setPreviewSize($('canvas'), slide, 1080);
+  $('name').value = project.name;
+  $('title').value = slide.title;
+  $('body').value = slide.text;
+  fillLanguageMenu($('lang'), slide.lang);
+  const fonts = [...new Set([...langOf().fonts, ...customNames, s.family])];
+  options($('family'), fonts.map(f => [f, f]), s.family);
+  $('title').lang = $('body').lang = slide.lang;
+  $('size').value = $('size-n').value = s.size;
+  for (const field of styleFields) {
+    const el = $(field);
+    if (el.type === 'checkbox')
+      el.checked = s[field];
+    else
+      el.value = s[field];
+    if (el.dataset.unit) $(field + '-value').value = el.value + ' ' + el.dataset.unit;
+  }
+  $('remove-image').disabled = !slide.image;
+  $('page').textContent = pad(index + 1) + ' / ' + pad(project.slides.length);
+  $('count').textContent = project.slides.length;
+  $('preview-count').textContent = 'Slide ' + (index + 1) + ' of ' + project.slides.length;
+  $('prev').disabled = !index;
+  $('next').disabled = index === project.slides.length - 1;
+  $('delete').disabled = project.slides.length === 1;
+}
+let dragIndex = -1;
+function selectSlide(n) {
+  surface?.reset();
+  tab(true);
+  group = null;
+  index = n;
+  if (storedSnapshot) storedSnapshot.index = n;
+  sync();
+  render(true);
+}
+function moveSlide(from, to) {
+  if (to < 0 || to >= project.slides.length || from === to) return;
+  project.slides.splice(to, 0, project.slides.splice(from, 1)[0]);
+  changed();
+  selectSlide(to);
+}
+const compactViewport = matchMedia('(max-width:680px)');
+const slideRail = $('slide-rail'), toggleSlides = $('toggle-slides');
+function showThumbnails(open) {
+  slideRail.hidden = !open;
+  slideRail.parentElement.classList.toggle('slides-hidden', !open);
+  toggleSlides.setAttribute('aria-expanded', String(open));
+  toggleSlides.title = open ? 'Hide slide thumbnails' : 'Show slide thumbnails';
+}
+toggleSlides.onclick = () => showThumbnails(slideRail.hidden);
+compactViewport.addEventListener('change', () => showThumbnails(!compactViewport.matches));
+showThumbnails(!compactViewport.matches);
+
+function rail() {
+  $('slides').replaceChildren(...project.slides.map((slide, i) => {
+    const b = document.createElement('button');
+    b.className = 'thumb' + (i === index ? ' active' : '');
+    b.draggable = true;
+    const caption = slide.title || slide.text || slide.elements.find(el => el.type === 'text')?.text || '';
+    b.setAttribute('aria-label', 'Slide ' + (i + 1) + (caption ? ' ' + caption.slice(0, 70) : ''));
+    b.setAttribute('aria-current', String(i === index));
+    b.title = 'Select slide. Alt + arrow keys to reorder.';
+    const n = document.createElement('span');
+    n.textContent = pad(i + 1);
+    const c = document.createElement('canvas');
+    setPreviewSize(c, slide, 216);
+
+    b.append(n, c);
+    b.onclick = () => selectSlide(i);
+    b.ondragstart = e => {
+      dragIndex = i;
+      e.dataTransfer.setData('text/plain', String(i));
+    };
+    b.ondragover = e => e.preventDefault();
+    b.ondrop = e => {
+      e.preventDefault();
+      if (dragIndex >= 0) moveSlide(dragIndex, i);
+      dragIndex = -1;
+    };
+    b.ondragend = () => {
+      dragIndex = -1;
+    };
+    b.onkeydown = e => {
+      if (e.altKey && ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].includes(e.key)) {
+        e.preventDefault();
+        moveSlide(i, i + (['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 1));
+        $('slides').children[index].focus();
+      }
+    };
+    return b;
+  }));
+}
+let previewAssets, previewSlide;
+function previewGesture() {
+  const slide = current();
+  if (previewSlide === slide && previewAssets) paint($('canvas'), slide, index, project.slides.length, previewAssets);
+}
+async function render(all = false) {
+  const revision = ++renderId, slides = project.slides;
+  if (all) rail();
+  const draw = async (slide, i) => {
+    const img = await prepare(slide);
+    if (revision !== renderId || slides[i] !== slide) return;
+    const c = $('slides').children[i]?.querySelector('canvas');
+    if (c) paint(c, slide, i, slides.length, img);
+    if (i === index) {
+      const stack = families(slide).map(name => JSON.stringify(name)).join(',') + ', sans-serif';
+      $('body').style.fontFamily = $('title').style.fontFamily = stack;
+      previewSlide = slide;
+      previewAssets = img;
+      paint($('canvas'), slide, i, slides.length, img);
+      surface?.drawHits();
+      $('canvas').setAttribute(
+          'aria-label',
+          [slide.title, slide.text, ...slide.elements.filter(el => el.type === 'text').map(el => el.text)]
+                  .filter(Boolean)
+                  .join('. ') ||
+              'Blank slide');
+      const overflow = !fits(slide);
+      $('preview-count').textContent =
+          overflow ? 'Text overflows · use Fit text' : 'Slide ' + (i + 1) + ' of ' + slides.length;
+      $('preview-count').style.color = overflow ? '#993e24' : '';
+    }
+  };
+  try {
+    await Promise.all(slides.map(
+        (s, i) => all || i === index || !$('slides').children[i]?.dataset.ready ? draw(s, i).then(() => {
+          if (revision === renderId && $('slides').children[i]) $('slides').children[i].dataset.ready = '1';
+        }) :
+                                                                                  null));
+  } catch (e) {
+    if (revision === renderId) report(e);
+  }
+}
+function edited(field = null) {
+  changed(field);
+  render();
+}
+$('name').oninput = e => {
+  project.name = e.target.value;
+  changed(e.target);
+};
+for (const [id, field] of [['body', 'text'], ['title', 'title']])
+  $(id).oninput = e => {
+    current()[field] = e.target.value;
+    edited(e.target);
+  };
+$('lang').onchange = e => {
+  const s = current();
+  s.lang = e.target.value;
+  s.style.autoTypography = false;
+  s.style.family = langOf().fonts[0];
+  s.style.align = langOf().dir === 'rtl' ? 'Right' : 'Left';
+  sync();
+  edited();
+};
+$('family').onchange = e => {
+  current().style.autoTypography = false;
+  current().style.family = e.target.value;
+  edited();
+};
+function setSize(value) {
+  if (value < 16 || value > 140 || !Number.isFinite(value)) return;
+  current().style.size = Math.round(value);
+  $('size').value = $('size-n').value = current().style.size;
+  edited();
+}
+$('size').oninput = e => setSize(+e.target.value);
+$('size-n').onchange = e => {
+  setSize(+e.target.value);
+  e.target.value = current().style.size;
+};
+for (const id of styleFields) {
+  const el = $(id);
+  el.addEventListener(el.type === 'number' ? 'change' : 'input', () => {
+    if (el.type === 'number' && (!el.value || !el.validity.valid)) {
+      el.value = current().style[id];
+      return;
+    }
+    if (el.dataset.unit) $(id + '-value').value = el.value + ' ' + el.dataset.unit;
+    if (id === 'background') current().style.background_preset = '';
+    current().style[id] = el.type === 'checkbox' ? el.checked :
+        ['number', 'range'].includes(el.type)    ? +el.value :
+                                                   el.value;
+    edited(el.type === 'range' ? el : null);
+  });
+}
+function tab(text) {
+  $('text-pane').hidden = !text;
+  $('style-pane').hidden = text;
+  for (const [id, sel] of [['tab-text', text], ['tab-style', !text]]) {
+    $(id).classList.toggle('selected', sel);
+    $(id).setAttribute('aria-pressed', String(sel));
+  }
+}
+$('close-settings').onclick = () => { surface.reset(); surface.drawHits(); };
+$('slide-settings').onclick = () => {
+  surface.reset();
+  $('inspector').hidden = false;
+  tab(true);
+  surface.drawHits();
+};
+$('tab-text').onclick = () => {
+  tab(true);
+  surface.drawHits();
+};
+$('tab-style').onclick = () => {
+  tab(false);
+  surface.drawHits();
+};
+$('prev').onclick = () => selectSlide(index - 1);
+$('next').onclick = () => selectSlide(index + 1);
+function insert(slide) {
+  project.slides.splice(index + 1, 0, slide);
+  changed();
+  selectSlide(index + 1);
+}
+$('add').onclick = () =>
+    insert({...current(), text: '', title: '', image: '', elements: [], style: {...current().style}});
+$('duplicate').onclick = () => insert(structuredClone(current()));
+$('delete').onclick = () => {
+  if (project.slides.length > 1 && confirm('Delete this slide?')) {
+    project.slides.splice(index, 1);
+    changed();
+    selectSlide(Math.min(index, project.slides.length - 1));
+  }
+};
+$('apply').onclick = () => {
+  if (!confirm('Apply this slide’s language and appearance to every slide?')) return;
+  for (const s of project.slides) {
+    s.lang = current().lang;
+    s.style = {...current().style};
+  }
+  changed();
+  render(true);
+};
+$('fit').onclick = async () => {
+  try {
+    const s = current();
+    await prepare(s);
+    if (current() !== s) return;
+    s.elements.forEach(fitElement);
+    while (!fits({...s, elements: []}) && s.style.size > 16) s.style.size--;
+    sync();
+    edited();
+    status(
+        fits(s) ? 'Slide fits at ' + s.style.size + ' px.' :
+                  'Text still overflows. Move some text to another slide.',
+        !fits(s));
+  } catch (e) {
+    report(e);
+  }
+};
+function dialog(title, html) {
+  surface?.cancelPlacement();
+  $('dialog-heading').textContent = title;
+  $('dialog-body').innerHTML = html;
+  if (!$('dialog').open) $('dialog').showModal();
+}
+$('close').onclick = () => $('dialog').close();
+$('dialog').addEventListener('cancel', event => {
+  if ($('source')) event.preventDefault();
+});
+$('dialog').onclick = e => {
+  if (e.target === $('dialog') && !$('source')) {
+    const r = e.target.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      e.target.close();
+  }
+};
+async function saveProject(choose = false) {
+  const name = safeName(project.name),
+        blob = new Blob([JSON.stringify(project, null, 2)], {type: 'application/json'});
+  let writer;
+  try {
+    writer = await destination(name, 'json', choose);
+    await writer.write(name + '.json', blob);
+    status('Saved editable project to ' + writer.location + '.');
+    return true;
+  } catch (e) {
+    if (e.name !== 'AbortError') report(e);
+    return false;
+  } finally {
+    await writer?.end?.();
+  }
+}
+const sizeFields = '<label>Slide format<select id="size-preset"><option value="2160x2160">Square · 1:1</option><option value="2160x2700">Portrait · 4:5</option><option value="1080x1920">Story · 9:16</option><option value="1920x1080">Landscape · 16:9</option><option value="">Custom</option></select></label><div class="pair"><label>Width (px)<input type="number" id="page-width" required min="64" max="4096"></label><label>Height (px)<input type="number" id="page-height" required min="64" max="4096"></label></div>';
+function sizeControls(width, height) {
+  const w = $('page-width'), h = $('page-height'), preset = $('size-preset');
+  w.value = width;
+  h.value = height;
+  const match = () => {
+    const value = w.value + 'x' + h.value;
+    preset.value = [...preset.options].some(o => o.value === value) ? value : '';
+  };
+  w.oninput = h.oninput = match;
+  match();
+  preset.onchange = () => {
+    if (preset.value) [w.value, h.value] = preset.value.split('x');
+    else w.focus();
+  };
+  return () => w.reportValidity() && h.reportValidity() ? [+w.value, +h.value] : null;
+}
+$('resize-page').onclick = () => {
+  dialog('Resize slides', sizeFields + '<p>Applies to every slide in this project.</p><button id="apply-size" class="primary">Resize slides</button>');
+  const read = sizeControls(current().width ?? 2160, current().height ?? 2160);
+  $('apply-size').onclick = () => {
+    const size = read();
+    if (!size) return;
+    for (const slide of project.slides) resizePage(slide, ...size);
+    selectSlide(index);
+    changed();
+    $('dialog').close();
+  };
+};
+function newProject() {
+  dialog(
+      'Start a new project?',
+      '<p id="replace-warning"></p><label>New project name<input id="new-name" placeholder="Untitled carousel" maxlength="80"></label>' + sizeFields + '<div class="dialog-actions"><button id="cancel-new">Cancel</button><button id="backup-draft">Save a copy</button><button class="primary" id="confirm-new">Replace draft and start</button></div>');
+  const read = sizeControls(2160, 2160);
+  $('replace-warning').textContent = 'Starting a new project will delete the current local draft of “' +
+      project.name + '”. Any JSON copies you saved will still be available.';
+  $('cancel-new').onclick = () => $('dialog').close();
+  $('backup-draft').onclick = async () => {
+    if (await saveProject() && $('replace-warning'))
+      $('replace-warning').textContent = 'A copy was saved. Choose Replace draft and start to continue.';
+  };
+  $('confirm-new').onclick = () => {
+    const size = read();
+    if (!size) return;
+    replaceProject(blankProject($('new-name').value.trim() || 'Untitled carousel', ...size));
+    $('dialog').close();
+    status('New project created with one blank slide.');
+  };
+  $('cancel-new').focus();
+}
+window.carouselNewProject = () => {
+  if (ready && !$('dialog').open) newProject();
+};
+$('project').onclick = () => {
+  dialog(
+      'Project options',
+      '<button id="new-project">New project…</button><button id="open-json">Open project…</button><button id="save-json">Save project</button><button id="save-as">Save project to another folder…</button><button id="credits">Font credits</button><div class="dialog-actions"><button id="earlier">Move slide earlier</button><button id="later">Move slide later</button></div><p id="project-info"></p>');
+  $('project-info').textContent =
+      'Drafts save on this device. Save a JSON copy to continue on another device.';
+  $('open-json').onclick = () => $('project-file').click();
+  $('new-project').onclick = newProject;
+  $('save-as').hidden = !canPickFolder;
+  $('save-json').onclick = async () => {
+    if (await saveProject()) $('dialog').close();
+  };
+  $('save-as').onclick = async () => {
+    if (await saveProject(true)) $('dialog').close();
+  };
+  $('credits').onclick = async () => {
+    dialog('Font credits', '<pre id="credits-text"></pre>');
+    const field = $('credits-text');
+    try {
+      field.textContent = typeof embeddedCredits === 'string' ?
+          embeddedCredits :
+          await (await fetch('./fonts/licenses/Credits.txt')).text();
+    } catch {
+      field.textContent = 'See the bundled fonts/licenses folder.';
+    }
+  };
+  $('earlier').disabled = !index;
+  $('later').disabled = index === project.slides.length - 1;
+  $('earlier').onclick = () => {
+    $('dialog').close();
+    moveSlide(index, index - 1);
+  };
+  $('later').onclick = () => {
+    $('dialog').close();
+    moveSlide(index, index + 1);
+  };
+};
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(Error('The file could not be read.'));
+    reader.readAsDataURL(file);
+  });
+}
+$('project-file').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const opened = openProject(JSON.parse(await f.text()), customNames);
+    await Promise.all(opened.project.slides.map(prepare));
+    if (!confirm('Replace the current carousel with this project?')) return;
+    replaceProject(opened.project);
+    $('dialog').close();
+    status(opened.warning || 'Opened ' + f.name);
+  } catch (err) {
+    $('dialog').close();
+    report(err);
+  }
+};
+$('pick-image').onclick = () => $('image-file').click();
+$('remove-image').onclick = () => {
+  current().image = '';
+  sync();
+  edited();
+};
+$('image-file').onchange = async e => {
+  const f = e.target.files[0], s = current();
+  e.target.value = '';
+  if (!f) return;
+  try {
+    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(f.type))
+      throw Error('Choose a PNG, JPEG, WebP or GIF image.');
+    const image = await readFile(f);
+    await prepare({...s, image});
+    s.image = image;
+    sync();
+    changed();
+    render(true);
+  } catch (err) {
+    report(err);
+  }
+};
+$('font-upload').onclick = () => $('font-file').click();
+$('font-file').onchange = async e => {
+  const f = e.target.files[0], slide = current();
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const family = 'Custom ' + f.name.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\.[^.]+$/, '');
+    const face = new FontFace(family, await f.arrayBuffer());
+    await face.load();
+    document.fonts.add(face);
+    if (!customNames.includes(family)) customNames.push(family);
+    registerCustom(family);
+    slide.style.autoTypography = false;
+    slide.style.family = family;
+    sync();
+    edited();
+    status('Custom font loaded for this session. Reload the font before opening this project elsewhere.');
+  } catch (err) {
+    report(err);
+  }
+};
+$('compose').onclick = () => {
+  dialog(
+      'Auto carousel maker',
+      '<label>Full text<textarea id="source" rows="9" dir="auto"></textarea></label><p>Separate paragraphs with a blank line. Short paragraphs share a slide with a blank line between them. Longer text continues on the next slide. Use --- on its own line for a slide break.</p><label class="check"><input type="checkbox" id="separate">One paragraph per slide</label><div class="pair"><label>Text size<input id="auto-size" type="number" min="16" max="140" value="42" required></label><label>Max words per slide<input id="auto-words" type="number" min="1" max="120" value="50" required></label></div><p>Generation replaces the current slides. You can undo it.</p><button id="generate" class="primary">Replace slides / Make carousel</button><p id="gen-error" role="status"></p>');
+  $('source').value = project.source;
+  const generate = $('generate');
+  generate.onclick = async () => {
+    if (!$('auto-size').reportValidity() || !$('auto-words').reportValidity()) return;
+    const maxWords = +$('auto-words').value;
+    const source = $('source').value, separate = $('separate').checked,
+          template = {...current(), style: {...current().style, size: +$('auto-size').value, autoTypography: true, family: langOf().fonts[0]}};
+    if (!source.trim()) {
+      $('gen-error').textContent = 'Enter some text first.';
+      return;
+    }
+    $('generate').disabled = true;
+    try {
+      await prepare({...template, text: source, title: '', image: '', elements: []});
+      if (!$('dialog').open || $('generate') !== generate) return;
+      const slides = paginate(source, template, separate, maxWords);
+      if (!slides.length) throw Error('Add text between the slide breaks.');
+      project.source = source;
+      project.slides = slides;
+      selectSlide(0);
+      changed();
+      $('dialog').close();
+      status('Generated ' + slides.length + ' slides.');
+    } catch (err) {
+      if ($('dialog').open && $('generate') === generate) $('gen-error').textContent = err.message;
+    } finally {
+      generate.disabled = false;
+    }
+  };
+};
+$('export').onclick = () => showExport(project, index, dialog, status);
+attachWindowControls(saveDraft, report);
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installPrompt = e;
+});
+window.addEventListener('appinstalled', () => {
+  $('install').hidden = true;
+});
+if (matchMedia('(display-mode: standalone)').matches || location.protocol === 'file:')
+  $('install').hidden = true;
+$('install').onclick = async () => {
+  if (installPrompt) {
+    const p = installPrompt;
+    installPrompt = null;
+    await p.prompt();
+    await p.userChoice;
+    return;
+  }
+  dialog(
+      'Install Picsakk',
+      '<p><b>Android</b><br>Open this site in Chrome. In the browser menu, choose Add to home screen, then Install.</p><p><b>macOS and Linux</b><br>In Chrome, use the install icon in the address bar or choose Install page as app in the browser menu. On macOS Sonoma or newer, Safari also offers File → Add to Dock.</p><p id="offline-state"></p>');
+  $('offline-state').textContent = offlineMessage;
+};
+let offlineMessage = 'Offline resources are being prepared.';
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('./sw.js')
+      .then(() => navigator.serviceWorker.ready)
+      .then(() => {
+        offlineMessage = 'The editor and bundled typefaces are ready for offline use.';
+        if ($('offline-state')) $('offline-state').textContent = offlineMessage;
+      })
+      .catch(() => {
+        offlineMessage = 'Offline setup was unavailable. Reopen the site while connected.';
+      });
+} else
+  offlineMessage = 'Use the HTTPS web version to install from a browser.';
+surface = attachSurface({
+  current,
+  previewGesture,
+  edited,
+  render,
+  dialog,
+  readFile,
+  tab,
+  status,
+  sync,
+  customNames,
+  slides: () => project.slides,
+  changed
+});
+async function start() {
+  document.querySelector('main').inert = document.querySelector('header').inert = true;
+  try {
+    const saved = await readDraft();
+    if (saved) {
+      const opened = openProject(saved);
+      project = opened.project;
+      if (opened.warning) status(opened.warning, true);
+    }
+  } catch {
+    status('The previous draft could not be opened.', true);
+  }
+  ready = true;
+  resetHistory();
+  sync();
+  await render(true);
+  document.querySelector('main').inert = document.querySelector('header').inert = false;
+}
+start();
