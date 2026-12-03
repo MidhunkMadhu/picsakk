@@ -37,4 +37,5 @@ All downloads are also on the [Releases page](https://github.com/MidhunkMadhu/pi
    Use `---` on its own line to start a new slide.
 4. Click a slide to edit it. You can add text, images, stickers, a background or your signature.
 5. Click **Export PNGs** to download your slides.
-6. To keep working later, use **Project options → Save editable project**.
+   On Android, the pictures go to the usual save location. Tick **Choose another folder…** to pick a different one.
+6. To keep working later, use **Project options → Save project**.
