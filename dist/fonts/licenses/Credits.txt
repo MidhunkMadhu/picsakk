@@ -1,0 +1,153 @@
+Picsakk font credits
+
+The fonts are distributed under the SIL Open Font License 1.1. This bundle retains the complete glyph and shaping tables in WOFF2 web font containers.
+
+Sources
+SMC Malayalam fonts   https://smc.org.in/fonts/
+Noto                  https://github.com/notofonts
+Noto core distribution https://deb.debian.org/debian/pool/main/f/fonts-noto/
+Noto Serif Oriya      https://github.com/ArtifexSoftware/mupdf/tree/master/resources/fonts/noto
+Baloo 2               https://github.com/EkType/Baloo2-Variable/releases/tag/v1.700
+Sakal Bharati         https://cdac.in/index.aspx?id=product_details&productId=SakalBharatiFont
+Guru Gomke            https://github.com/GuruGomke/files
+Lato                  https://www.latofonts.com/
+Inconsolata           https://github.com/cyrealtype/Inconsolata
+
+Baloo 2 — Version 1.700
+Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2/tree/master/Baloo2-Devanagari)
+
+Baloo Bhai 2 — Version 1.700
+Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2/tree/master/BalooBhai2-Gujarati)
+
+Baloo Bhaijaan 2 — Version 1.700
+Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2/tree/master/Baloo2-Devanagari)
+
+Baloo Bhaina 2 — Version 1.700
+Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2/tree/master/BalooChettan2-Malayalam)
+
+Baloo Chettan 2 — Version 1.700
+Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2/tree/master/BalooChettan2-Malayalam)
+
+Baloo Da 2 — Version 1.700
+Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2)
+
+Baloo Paaji 2 — Version 1.700
+Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2/tree/master/BalooChettan2-Malayalam)
+
+Baloo Tamma 2 — Version 1.700
+Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2/tree/master/BalooChettan2-Malayalam)
+
+Baloo Thambi 2 — Version 1.700
+Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2/tree/master/BalooThambi2-Tamil)
+
+BalooTammudu 2 — Version 1.700
+Copyright 2019 The Baloo 2 Project Authors (https://github.com/EkType/Baloo2/tree/master/BalooTammudu2-Telugu)
+
+Gayathri — Version 1.300
+Copyright 2023 The Gayathri Project Authors (https://gitlab.com/smc/fonts/gayathri)
+
+Guru Gomke — Version 1.000;PS 001.000;hotconv 1.0.70;makeotf.lib2.5.58329 DEVELOPMENT
+© Centre for Internet and Society, 2014
+
+Inconsolata — Version 3.000; ttfautohint (v1.8.3)
+Copyright 2006 The Inconsolata Project Authors (https://github.com/cyrealtype/Inconsolata)
+
+Keraleeyam — Version 3.0.0+20221109
+Digitized data copyright (c) 2015-2016 by Hussain KH, Kavya Manohar, Rajeesh K Nambiar, Santhosh Thottingal, Swathanthra Malayalam Computing (http://smc.org.in)
+
+Lato — Version 1.105; Western+Polish opensource
+Copyright (c) 2010-2013 by tyPoland Lukasz Dziedzic with Reserved Font Name "Lato". Licensed under the SIL Open Font License, Version 1.1.
+
+Malini — Version 1.000
+Copyright 2024 The Malini Project Authors (https://gitlab.com/smc/fonts/Malini)
+
+Manjari — Version 2.200
+Copyright 2023 The Manjari Project Authors (https://gitlab.com/smc/fonts/manjari)
+
+Meera — Version 7.0.0+20221109
+Digitized data copyright (c) 2007-2017 Hussain K H, Suresh P, Santhosh Thottingal, Rajeesh K Nambiar, Swathanthra Malayalam Computing (http://smc.org.in)
+
+Noto Naskh Arabic — 2.004; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D arab -f none -a qsq -X ""
+Copyright 2019-2020 Google LLC. All Rights Reserved.
+
+Noto Nastaliq Urdu — Version 2.000; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D arab -f none -a qsq -X ""
+Copyright 2017 Google Inc. All Rights Reserved.
+
+Noto Sans — Version 2.004; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D latn -f none -a qsq -X ""
+Copyright 2015 Google LLC. All Rights Reserved.
+
+Noto Sans Arabic — Version 2.005; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D arab -f none -a qsq -X ""
+Copyright 2015-2020 Google LLC. All Rights Reserved.
+
+Noto Sans Bengali — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D beng -f none -a qsq -X ""
+Copyright 2017 Google Inc. All Rights Reserved.
+
+Noto Sans Devanagari — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D deva -f none -a qsq -X ""
+Copyright 2015 Google Inc. All Rights Reserved.
+
+Noto Sans Gujarati — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D gujr -f none -a qsq -X ""
+Copyright 2019 Google Inc. All Rights Reserved.
+
+Noto Sans Gurmukhi — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D guru -f none -a qsq -X ""
+Copyright 2019 Google Inc. All Rights Reserved.
+
+Noto Sans Kannada — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D knda -f none -a qsq -X ""
+Copyright 2018 Google Inc. All Rights Reserved.
+
+Noto Sans Malayalam — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D mlym -f none -a qsq -X ""
+Copyright 2018 Google Inc. All Rights Reserved.
+
+Noto Sans Meetei Mayek — Version 2.001
+Copyright 2020 Google Inc. All Rights Reserved.
+
+Noto Sans Ol Chiki — Version 2.002; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D olck -f none -a qsq -X ""
+Copyright 2019 Google LLC. All Rights Reserved.
+
+Noto Sans Oriya — Version 2.000
+Copyright 2019 Google LLC. All Rights Reserved.
+
+Noto Sans Tamil — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D taml -f none -a qsq -X ""
+Copyright 2017 Google Inc. All Rights Reserved.
+
+Noto Sans Telugu — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D telu -f none -a qsq -X ""
+Copyright 2019 Google LLC. All Rights Reserved.
+
+Noto Serif — Version 2.004; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D latn -f none -a qsq -X ""
+Copyright 2015 Google LLC. All Rights Reserved.
+
+Noto Serif Bengali — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D beng -f none -a qsq -X ""
+Copyright 2019 Google Inc. All Rights Reserved.
+
+Noto Serif Devanagari — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D deva -f none -a qsq -X ""
+Copyright 2019 Google Inc. All Rights Reserved.
+
+Noto Serif Gujarati — Version 2.002; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D gujr -f none -a qsq -X ""
+Copyright 2017 Google LLC. All Rights Reserved.
+
+Noto Serif Gurmukhi — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D guru -f none -a qsq -X ""
+Copyright 2017 Google Inc. All Rights Reserved.
+
+Noto Serif Kannada — Version 2.002; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D knda -f none -a qsq -X ""
+Copyright 2017 Google Inc. All Rights Reserved.
+
+Noto Serif Malayalam — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D mlym -f none -a qsq -X ""
+Copyright 2019 Google Inc. All Rights Reserved.
+
+Noto Serif Oriya — Version 1.051
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/oriya)
+
+Noto Serif Tamil — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D taml -f none -a qsq -X ""
+Copyright 2017 Google Inc. All Rights Reserved.
+
+Noto Serif Telugu — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D telu -f none -a qsq -X ""
+Copyright 2019 Google LLC. All Rights Reserved.
+
+Nupuram Black Oblique — Version 1.000
+Copyright 2024 The Nupuram Project Authors (https://gitlab.com/smc/fonts/nupuram)
+
+Raghu Malayalam Sans — Version 2.2.0+20221109
+Digitized data copyright (c) 2005 Centre for Development of Advanced Computing, Mumbai, 2008-2014 Suresh, P , Swathanthra Malayalam Computing. Font Design: Prof.R.K.Joshi and Rajith Kumar K.M., assisted by Nirmal Biswas, Jui Mhatre and Supriya Kharkar.
+
+Sakal Bharati — 13.02
+Copyright (c) 2015, C-DAC, GIST PUNE, INDIA. SakalBharati a trademark of CDAC GIST is released under the SIL Open Font License.
+

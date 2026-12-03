@@ -39,3 +39,21 @@ All downloads are also on the [Releases page](https://github.com/MidhunkMadhu/pi
 5. Click **Export PNGs** to download your slides.
    On Android, the pictures go to the usual save location. Tick **Choose another folder…** to pick a different one.
 6. To keep working later, use **Project options → Save project**.
+
+## Source code
+
+The full source code is in this repository:
+
+- `dist/` – the web app (this is also what runs on the website)
+- `android/` – the Android app
+- `desktop/` – the Mac and Linux apps
+- `scripts/` – build scripts
+
+Build the web and desktop packages with:
+
+```sh
+python3 scripts/build-web.py ../Releases
+python3 scripts/build-desktop.py ../Releases
+```
+
+The website is published automatically by GitHub Pages whenever `dist/` changes on `main`.
