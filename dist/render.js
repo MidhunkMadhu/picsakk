@@ -1,3 +1,4 @@
+import {drawCollage, drawPhoto} from './collage.js';
 import {pageSize} from './dimensions.js';
 import {drawBackground} from './backgrounds.js';
 import {composite} from './effects.js';
@@ -6,6 +7,7 @@ import {drawSticker} from './symbols.js';
 
 const measure = document.createElement('canvas').getContext('2d');
 const images = new Map();
+const collageImages = new WeakMap();
 const customFaces = new Set();
 export function registerCustom(family) {
   customFaces.add(family);
@@ -96,6 +98,15 @@ export async function prepare(slide) {
   const [base, extra] = await Promise.all([
     loadImage(slide.image), Promise.all((slide.elements || []).map(async el => {
       if (el.type === 'image') return loadImage(el.src);
+      if (el.type === 'collage') {
+        // Applying a collage creates a new slot list. Reuse its decoded photos between edits.
+        if (!collageImages.has(el.slots)) {
+          const pending = Promise.all(el.slots.map(slot => loadImage(slot.src)));
+          collageImages.set(el.slots, pending);
+          pending.catch(() => collageImages.delete(el.slots));
+        }
+        return collageImages.get(el.slots);
+      }
       if (el.type === 'text') await prepareFaces({text:el.text, style:el});
       return null;
     }))
@@ -282,8 +293,8 @@ export function makeTextEditable(s, key) {
   s.style.signature = '';
   return chosen;
 }
-function drawTextElement(ctx, el, scale) {
-  const pad = inset(el), width = Math.max(1, el.w - pad * 2), b = elementBlock(el);
+function drawTextElement(ctx, el, scale, editing) {
+  const pad = inset(el), width = Math.max(1, el.w - pad * 2);
   const border = el.borderWidth || 0, edge = border / 2;
   const shadow = () => {
     ctx.shadowColor = el.shadowColor || '#666666';
@@ -309,6 +320,8 @@ function drawTextElement(ctx, el, scale) {
     ctx.stroke();
   }
   ctx.restore();
+  if (editing) return;
+  const b = elementBlock(el);
   ctx.save();
   ctx.translate(pad, pad);
   ctx.lang = el.lang;
@@ -410,7 +423,7 @@ function art(ctx, style, start, end) {
   }
   ctx.restore();
 }
-export function paint(canvas, slide, index, total, assets) {
+export function paint(canvas, slide, index, total, assets, editingText = null) {
   const img = assets?.base;
   canvas.lang = slide.lang;
   const ctx = canvas.getContext('2d'), s = slide.style, g = geometry(slide);
@@ -425,12 +438,10 @@ export function paint(canvas, slide, index, total, assets) {
     drawBackground(back, s.background_preset, s.background);
     back.restore();
   });
+  const photoCrop = {zoom:s.photoZoom, panX:s.photoPanX, panY:s.photoPanY};
   if (img && s.image_mode === 'Watermark') {
     composite(ctx, (s.photoOpacity ?? 100) * s.image_opacity, s.photoBlur || 0, (photo) => {
-      const scale = Math.max(page.w / img.width, page.h / img.height);
-      photo.drawImage(
-          img, (page.w - img.width * scale) / 2, (page.h - img.height * scale) / 2, img.width * scale,
-          img.height * scale);
+      drawPhoto(photo, {x:0, y:0, w:page.w, h:page.h}, img, photoCrop, true);
     });
   }
   if (s.art)
@@ -470,12 +481,8 @@ export function paint(canvas, slide, index, total, assets) {
   draw(g.title, y, s.accent);
   y += g.title.height + (g.title.height && g.body.height ? 24 : 0);
   if (img && g.picture) {
-    const scale = Math.min(g.width / img.width, 360 / img.height);
-    composite(
-        ctx, s.photoOpacity ?? 100, s.photoBlur || 0,
-        photo => photo.drawImage(
-            img, (page.w - img.width * scale) / 2, y + (360 - img.height * scale) / 2, img.width * scale,
-            img.height * scale));
+    composite(ctx, s.photoOpacity ?? 100, s.photoBlur || 0, photo =>
+      drawPhoto(photo, {x:s.margin, y, w:g.width, h:360}, img, photoCrop, false));
     y += g.picture;
   }
   draw(g.body, y, s.foreground);
@@ -512,18 +519,22 @@ export function paint(canvas, slide, index, total, assets) {
         ctx.rotate(el.rotation * Math.PI / 180);
         ctx.translate(-el.w / 2, -el.h / 2);
       }
+      if (el.type !== 'image' && el.zoom > 1) {
+        ctx.beginPath();
+        ctx.rect(0, 0, el.w, el.h);
+        ctx.clip();
+        ctx.translate(el.w * (1 - el.zoom) * (el.panX ?? .5), el.h * (1 - el.zoom) * (el.panY ?? .5));
+        ctx.scale(el.zoom, el.zoom);
+      }
       if (el.type === 'sticker') {
         drawSticker(ctx, el.icon, 0, 0, el.w, el.h, el.color);
+      } else if (el.type === 'collage') {
+        drawCollage(ctx, el, assets?.extra[i]);
       } else if (el.type === 'image') {
         const image = assets?.extra[i];
-        if (image) {
-          const scale = Math.min(el.w / image.width, el.h / image.height);
-          ctx.drawImage(
-              image, (el.w - image.width * scale) / 2, (el.h - image.height * scale) / 2, image.width * scale,
-              image.height * scale);
-        }
+        if (image) drawPhoto(ctx, {x:0, y:0, w:el.w, h:el.h}, image, el, el.cover);
       } else {
-        drawTextElement(ctx, el, scale);
+        drawTextElement(ctx, el, scale, i === editingText);
       }
       ctx.restore();
     });

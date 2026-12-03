@@ -10,6 +10,7 @@ import {attachSurface} from './surface.js';
 
 const $ = id => document.getElementById(id);
 const paths = {
+  collage: 'M3 3h18v18H3z M12 3v18 M12 12h9',
   image: 'M3 4h18v16H3z M3 16l5-5 5 5 3-3 5 5 M15 8h1',
   spark: 'M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z',
   pen: 'M3 18c4-5 8-11 13-14 3-2 5 0 2 4-4 5-11 10-13 9s3-5 5-3l1 3c3 2 4-4 6-2l1 2h3',
@@ -20,7 +21,11 @@ const paths = {
   plus: 'M12 5v14 M5 12h14',
   sidebar: 'M3 4h18v16H3z M9 4v16 M5 8h2 M5 12h2 M5 16h2',
   layers: 'm3 8 9-5 9 5-9 5z M3 12l9 5 9-5 M3 16l9 5 9-5',
-  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  'align-left': 'M3 5h18 M3 10h11 M3 15h18 M3 20h11',
+  'align-center': 'M3 5h18 M7 10h10 M3 15h18 M7 20h10',
+  'align-right': 'M3 5h18 M10 10h11 M3 15h18 M10 20h11',
+  'align-justify': 'M3 5h18 M3 10h18 M3 15h18 M3 20h18',
+  spacing: 'M6 3v18 M3 6l3-3 3 3 M3 18l3 3 3-3 M12 5h9 M12 12h9 M12 19h9',
   left: 'm14 6-6 6 6 6',
   right: 'm10 6 6 6-6 6',
   undo: 'M9 4 3 10l6 6 M4 10h10a7 7 0 0 1 7 7v3',
@@ -57,7 +62,7 @@ function sizePreview() {
 const customNames = [], styleFields = [
   'background', 'foreground', 'accent', 'art', 'align', 'vertical', 'margin', 'line_height', 'paragraph_gap',
   'bold', 'signature', 'numbers', 'image_mode', 'image_opacity', 'backgroundOpacity', 'backgroundBlur',
-  'photoOpacity', 'photoBlur'
+  'photoOpacity', 'photoBlur', 'photoZoom', 'photoPanX', 'photoPanY'
 ];
 const current = () => project.slides[index];
 const langOf = () => languages.find(l => l.id === current().lang);
@@ -186,6 +191,7 @@ function sync() {
     if (el.dataset.unit) $(field + '-value').value = el.value + ' ' + el.dataset.unit;
   }
   $('remove-image').disabled = !slide.image;
+  $('slide-photo-crop').hidden = !slide.image;
   $('page').textContent = pad(index + 1) + ' / ' + pad(project.slides.length);
   $('count').textContent = project.slides.length;
   $('preview-count').textContent = 'Slide ' + (index + 1) + ' of ' + project.slides.length;
@@ -196,7 +202,6 @@ function sync() {
 let dragIndex = -1;
 function selectSlide(n) {
   surface?.reset();
-  tab(true);
   group = null;
   index = n;
   if (storedSnapshot) storedSnapshot.index = n;
@@ -265,7 +270,7 @@ function rail() {
 let previewAssets, previewSlide;
 function previewGesture() {
   const slide = current();
-  if (previewSlide === slide && previewAssets) paint($('canvas'), slide, index, project.slides.length, previewAssets);
+  if (previewSlide === slide && previewAssets) paint($('canvas'), slide, index, project.slides.length, previewAssets, surface?.editingText);
 }
 async function render(all = false) {
   const revision = ++renderId, slides = project.slides;
@@ -280,7 +285,7 @@ async function render(all = false) {
       $('body').style.fontFamily = $('title').style.fontFamily = stack;
       previewSlide = slide;
       previewAssets = img;
-      paint($('canvas'), slide, i, slides.length, img);
+      previewGesture();
       surface?.drawHits();
       $('canvas').setAttribute(
           'aria-label',
@@ -366,13 +371,6 @@ function tab(text) {
     $(id).setAttribute('aria-pressed', String(sel));
   }
 }
-$('close-settings').onclick = () => { surface.reset(); surface.drawHits(); };
-$('slide-settings').onclick = () => {
-  surface.reset();
-  $('inspector').hidden = false;
-  tab(true);
-  surface.drawHits();
-};
 $('tab-text').onclick = () => {
   tab(true);
   surface.drawHits();
@@ -425,7 +423,6 @@ $('fit').onclick = async () => {
   }
 };
 function dialog(title, html) {
-  surface?.cancelPlacement();
   $('dialog-heading').textContent = title;
   $('dialog-body').innerHTML = html;
   if (!$('dialog').open) $('dialog').showModal();
@@ -665,23 +662,23 @@ $('compose').onclick = () => {
 };
 $('export').onclick = () => showExport(project, index, dialog, status);
 if (nativeApp === 'Android') {
-  const modal = $('dialog'), inspector = $('inspector'), hint = $('place-hint');
+  document.body.classList.add('android-editor');
+  const modal = $('dialog'), editor = $('inline-text'), deleteObject = $('layer-delete');
   const updateBack = () => window.CarouselAndroid.setEditorBackEnabled(
-      modal.open || !inspector.hidden || !hint.hidden);
+      modal.open || !editor.hidden || !deleteObject.hidden);
   const observer = new MutationObserver(updateBack);
   observer.observe(modal, {attributes: true, attributeFilter: ['open']});
-  for (const panel of [inspector, hint])
-    observer.observe(panel, {attributes: true, attributeFilter: ['hidden']});
+  for (const control of [editor, deleteObject])
+    observer.observe(control, {attributes: true, attributeFilter: ['hidden']});
   updateBack();
   window.carouselBack = () => {
     if (modal.open) {
       if (modal.dispatchEvent(new Event('cancel', {cancelable: true}))) modal.close();
-    } else if (!hint.hidden) {
-      surface.cancelPlacement();
     } else if (!$('inline-text').hidden) {
       $('inline-text').blur();
-    } else if (!inspector.hidden) {
-      $('close-settings').click();
+    } else if (!deleteObject.hidden) {
+      surface.reset();
+      surface.drawHits();
     }
   };
 }
@@ -722,6 +719,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 } else
   offlineMessage = 'Use the HTTPS web version to install from a browser.';
 surface = attachSurface({
+  centerNewText: nativeApp === 'Android',
   current,
   previewGesture,
   edited,

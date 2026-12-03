@@ -38,7 +38,8 @@ export async function writeDraft(project) {
   // A small synchronous copy also survives a platform terminating a window immediately.
   let localOK = false;
   const imageChars = project.slides.reduce(
-      (n, s) => n + s.image.length + s.elements.reduce((a, e) => a + (e.src?.length || 0), 0), 0);
+      (n, s) => n + s.image.length + s.elements.reduce((a, e) => a + (e.src?.length || 0) +
+          (e.slots?.reduce((sum, slot) => sum + slot.src.length, 0) || 0), 0), 0);
   if (imageChars < 2000000) {
     try {
       localStorage.setItem(key, JSON.stringify(record));

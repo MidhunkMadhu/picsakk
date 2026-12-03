@@ -1,3 +1,5 @@
+import {editCollage} from './collage-editor.js';
+import {normalizeCrop} from './collage.js';
 import {pageSize} from './dimensions.js';
 import {backgrounds, drawBackground} from './backgrounds.js';
 import {attachBrandLibrary} from './brand.js';
@@ -17,24 +19,26 @@ function position(el, b, page) {
   });
 }
 export function attachSurface(
-    {current, edited, previewGesture, render, dialog, readFile, tab, status, sync, customNames, slides, changed}) {
-  let selected = null, inline = null, drag = null, copiedStyle = null, placing = false, frame = 0, lastTap = null;
+    {centerNewText, current, edited, previewGesture, render, dialog, readFile, tab, status, sync, customNames, slides, changed}) {
+  let selected = null, inline = null, drag = null, copiedStyle = null, frame = 0;
   const layer = $('hit-layer'), editor = $('inline-text');
+  const ribbon = $('text-ribbon');
+  const toggles = document.querySelectorAll('[data-toggle]');
+  const alignButtons = ribbon.querySelectorAll('[data-align]');
+  const ribbonFields = ribbon.querySelectorAll('[data-field]');
   const obj = () => typeof selected === 'number' ? current().elements[selected] : null;
   const label = el => el.brandName ||
       (el.type === 'sticker'  ? findItem(el.icon).name :
-           el.type === 'text' ? 'Text box' :
+           el.type === 'text' ? 'Text formatting' : el.type === 'collage' ? 'Collage' :
                                 'Image');
-  const textValue = (s, k) => typeof k === 'number' ? s.elements[k].text :
-      k === 'signature'                             ? s.style.signature :
-                                                      s[k];
   function endEdit() {
+    if (inline === null) return;
     inline = null;
-    editor.hidden = true;
+    $('inline-frame').hidden = editor.hidden = true;
+    layer.classList.remove('editing');
+    previewGesture();
   }
   const effects = {
-    italic: false,
-    underline: false,
     rotation: 0,
     fill: '#ffffff',
     radius: 0,
@@ -50,30 +54,86 @@ export function attachSurface(
     shadowY: 6
   };
   const adjustments = {opacity: [100, '%'], blur: [0, 'px'], fillOpacity: [100, '%']};
+  const extraFormat = $('extra-format');
+  const moreFormat = $('more-format');
+  // Both panels use the same controls and route edits through the inspector handlers.
+  for (const section of [$('layer-lang').parentElement, $('text-effects'), $('layer-opacity').closest('.fx-pair'), $('layer-fit')]) {
+    const copy = section.cloneNode(true);
+    for (const node of [copy, ...copy.querySelectorAll('[id]')]) {
+      if (!node.id) continue;
+      node.dataset.source = node.id;
+      node.id = 'ribbon-' + node.id;
+    }
+    extraFormat.append(copy);
+  }
+  function syncExtraFormat() {
+    if (extraFormat.hidden) return;
+    for (const field of extraFormat.querySelectorAll('input, select, output, button')) {
+      const source = $(field.dataset.source);
+      if (field.tagName === 'SELECT' && field.options.length !== source.options.length)
+        field.replaceChildren(...Array.from(source.options, o => new Option(o.text, o.value)));
+      field.value = source.value;
+      if (field.type === 'checkbox') field.checked = source.checked;
+      field.disabled = source.disabled;
+    }
+  }
+  for (const event of ['change', 'input', 'click']) {
+    extraFormat.addEventListener(event, e => {
+      const field = e.target.closest('input, select, button');
+      if (!field) return;
+      const source = $(field.dataset.source);
+      if (event === 'click') {
+        if (field.tagName === 'BUTTON') source.click();
+      } else {
+        source.value = field.value;
+        if (field.type === 'checkbox') source.checked = field.checked;
+        source.dispatchEvent(new Event(event, {bubbles: true}));
+      }
+    });
+    $('selection-pane').addEventListener(event, syncExtraFormat);
+  }
+  function showExtraFormat(open) {
+    extraFormat.hidden = !open;
+    moreFormat.setAttribute('aria-expanded', String(open));
+    syncExtraFormat();
+  }
+  function syncFormat(el) {
+    for (const button of toggles) button.setAttribute('aria-pressed', String(!!el[button.dataset.toggle]));
+    for (const button of alignButtons) button.setAttribute('aria-pressed', String(el.align === button.dataset.align));
+    for (const field of ribbonFields) field.value = $('layer-' + field.dataset.field).value;
+  }
+  function showInspector(open) {
+    $('inspector').hidden = !open;
+    $('slide-settings').setAttribute('aria-expanded', String(open));
+  }
   function inspector() {
     const el = obj();
+    $('layer-delete').hidden = !el;
+    ribbon.disabled = el?.type !== 'text';
+    if (ribbon.disabled) showExtraFormat(false);
     $('selection-pane').hidden = !el;
-    $('settings-tabs').hidden = $('settings-heading').hidden = !!el;
-    if (el) $('inspector').hidden = false;
+    $('settings-tabs').hidden = !!el;
+    $('inspector-title').textContent = el ? label(el) : 'Slide settings';
     if (!el) return;
     $('text-pane').hidden = $('style-pane').hidden = true;
-    $('selected-name').textContent = label(el);
     for (const [key, [defaultValue, unit]] of Object.entries(adjustments)) {
       const range = $('layer-' + key);
       range.value = el[key] ?? defaultValue;
       $('layer-' + key + '-value').value = range.value + ' ' + unit;
     }
     const isText = el.type === 'text';
-    for (const id of ['layer-text-label', 'layer-type', 'layer-size-label', 'layer-format', 'layer-fit'])
+    $('edit-collage').hidden = el.type !== 'collage';
+    $('image-cover-label').hidden = el.type !== 'image';
+    $('image-cover').checked = !!el.cover;
+    for (const [key, value] of Object.entries(normalizeCrop(el))) $('object-' + key).value = value;
+    for (const id of ['layer-type', 'layer-size-label', 'layer-format', 'layer-fit'])
       $(id).hidden = !isText;
-    $('layer-color-label').hidden = el.type === 'image';
-    for (const id of ['x', 'y', 'w', 'h', 'color', 'size', 'align', 'text']) {
+    $('layer-color-label').hidden = ['image', 'collage'].includes(el.type);
+    for (const id of ['x', 'y', 'w', 'h', 'color', 'size', 'align']) {
       if (el[id] !== undefined) $('layer-' + id).value = el[id];
     }
     $('layer-w').max = pageSize(current()).w;
     $('layer-h').max = pageSize(current()).h;
-    $('edit-words').hidden = !isText;
-    $('layer-bold').checked = !!el.bold;
     $('text-effects').hidden = !isText;
     if (isText) {
       $('paste-style').disabled = !copiedStyle;
@@ -92,27 +152,31 @@ export function attachSurface(
       const fonts = [...new Set([...language.fonts, ...customNames, el.family])];
       $('layer-family').replaceChildren(...fonts.map(f => new Option(f, f)));
       $('layer-family').value = el.family;
+      ribbon.querySelector('[data-field="family"]').replaceChildren(...fonts.map(f => new Option(f, f)));
+      $('layer-lineHeight').value = el.lineHeight ?? 1.16;
+      syncFormat(el);
+      syncExtraFormat();
     }
     $('layer-back').disabled = selected === 0;
     $('layer-front').disabled = selected === current().elements.length - 1;
   }
   function select(key) {
+    setPlacement(false);
     endEdit();
     selected = key;
-    $('inspector').hidden = key === null;
     tab(true);
     inspector();
     drawHits();
   }
   function reset() {
+    setPlacement(false);
     endEdit();
     selected = null;
-    drag = lastTap = null;
-    cancelPlacement();
+    drag = null;
     cancelAnimationFrame(frame);
     frame = 0;
-    $('inspector').hidden = $('selection-pane').hidden = true;
-    $('settings-heading').hidden = $('settings-tabs').hidden = false;
+    tab(true);
+    inspector();
   }
   function drawHits() {
     const s = current(), all = boxes(s);
@@ -134,6 +198,13 @@ export function attachSurface(
       if (el !== layer.children[index]) layer.insertBefore(el, layer.children[index] || null);
       if (selected !== b.key) el.replaceChildren();
       else if (!el.childElementCount) {
+        if (isText) {
+          for (const side of ['top', 'right', 'bottom', 'left']) {
+            const edge = document.createElement('span');
+            edge.className = 'move-edge ' + side;
+            el.append(edge);
+          }
+        }
         for (const corner of ['nw', 'ne', 'sw', 'se']) {
           const grip = document.createElement('span');
           grip.className = 'resize-grip ' + corner;
@@ -146,45 +217,44 @@ export function attachSurface(
     if (inline !== null) {
       const b = all.find(b => b.key === inline);
       if (!b) return;
-      const el = typeof inline === 'number' ? s.elements[inline] : null;
-      const size = el?.size ??
-          (inline === 'title'         ? s.style.size * s.style.title_scale :
-               inline === 'signature' ? 23 :
-                                        s.style.size);
-      position(editor, b, page);
-      const names = families(el ? {text: el.text, style: el} : s);
-      editor.style.fontSize = Math.max(12, displaySize(size, names) * layer.clientWidth / page.w) + 'px';
-      editor.style.fontFamily = names.map(name => JSON.stringify(name)).join(',') + ', sans-serif';
-      editor.style.fontWeight = el?.bold || inline === 'title' ? 'bold' : 'normal';
-      editor.style.fontStyle = el?.italic ? 'italic' : 'normal';
-      editor.style.textDecoration = el?.underline ? 'underline' : 'none';
-      editor.style.textAlign = (el?.align || s.style.align).toLowerCase();
+      const el = s.elements[inline], scale = layer.clientWidth / page.w;
+      position($('inline-frame'), b, page);
+      const zoom = el.zoom ?? 1;
+      editor.style.transformOrigin = (el.panX ?? .5) * 100 + '% ' + (el.panY ?? .5) * 100 + '%';
+      editor.style.transform = 'scale(' + zoom + ')';
+      const names = families({text: el.text, style: el});
+      Object.assign(editor.style, {
+        fontSize: displaySize(el.size, names) * scale + 'px',
+        fontFamily: names.map(name => JSON.stringify(name)).join(',') + ', sans-serif',
+        fontWeight: el.bold ? 'bold' : 'normal',
+        fontStyle: el.italic ? 'italic' : 'normal',
+        textDecoration: el.underline ? 'underline' : 'none',
+        textAlign: el.align.toLowerCase(),
+        lineHeight: String(el.lineHeight ?? 1.16),
+        color: el.color,
+        caretColor: el.color,
+        padding: ((el.padding || 0) + (el.borderWidth || 0) / 2) * scale + 'px'
+      });
+      editor.dir = languages.find(l => l.id === el.lang)?.dir || 'ltr';
     }
   }
-  function startText(key, selectAll = false) {
-    if (typeof key === 'string') {
-      key = makeTextEditable(current(), key);
-      sync();
-      edited();
-    }
-    select(key);
+  function startText(key) {
+    if (selected !== key) select(key);
     inline = key;
-    editor.value = textValue(current(), key);
-    editor.hidden = false;
+    editor.value = obj().text;
+    layer.classList.add('editing');
+    previewGesture();
+    $('inline-frame').hidden = editor.hidden = false;
     editor.lang = obj()?.lang || current().lang;
     drawHits();
     editor.focus({preventScroll: true});
-    if (selectAll)
-      editor.select();
-    else
-      editor.setSelectionRange(editor.value.length, editor.value.length);
+    editor.setSelectionRange(editor.value.length, editor.value.length);
   }
   editor.oninput = () => {
     if (inline === null) return;
     const el = obj();
     el.text = editor.value;
     el.h = Math.max(el.h, Math.min(pageSize(current()).h - el.y, textHeight(el)));
-    $('layer-text').value = editor.value;
     edited(editor);
   };
   editor.onblur = () => {
@@ -193,28 +263,19 @@ export function attachSurface(
   };
   editor.onkeydown = e => {
     if (e.isComposing) return;
+    const toggle = {b: 'bold', i: 'italic', u: 'underline'}[e.key.toLowerCase()];
+    if (toggle && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      $('layer-' + toggle).click();
+      return;
+    }
     if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
       e.preventDefault();
       editor.blur();
+      layer.querySelector('.active')?.focus({preventScroll: true});
     }
   };
   const decode = button => /^\d+$/.test(button.dataset.key) ? Number(button.dataset.key) : button.dataset.key;
-  function cancelPlacement() {
-    placing = false;
-    layer.classList.remove('placing');
-    $('insert-text').setAttribute('aria-pressed', 'false');
-    $('place-hint').hidden = true;
-  }
-  function placeAt(x, y) {
-    cancelPlacement();
-    const page = pageSize(current()), el = textBox('');
-    el.x = clamp(x, 0, page.w - 24);
-    el.y = clamp(y, 0, page.h - 24);
-    el.w = Math.min(el.w, page.w - el.x);
-    el.h = Math.min(Math.ceil(el.size * 2.2), page.h - el.y);
-    append(el);
-    startText(selected);
-  }
   function editableKey(key) {
     if (typeof key === 'number') return key;
     const index = makeTextEditable(current(), key);
@@ -224,22 +285,25 @@ export function attachSurface(
   }
   layer.onpointerdown = e => {
     if (e.button !== 0 || !e.isPrimary || drag) return;
-    const rect = layer.getBoundingClientRect(), page = pageSize(current());
-    if (placing) {
+    const page = pageSize(current());
+    if (layer.classList.contains('placing-text')) {
       e.preventDefault();
-      placeAt((e.clientX - rect.left) * page.w / rect.width, (e.clientY - rect.top) * page.h / rect.height);
+      const bounds = layer.getBoundingClientRect();
+      insertTextAt((e.clientX - bounds.left) * page.w / bounds.width,
+                   (e.clientY - bounds.top) * page.h / bounds.height);
       return;
     }
     const hit = e.target.closest('.hit');
     if (!hit) {
-      lastTap = null;
       select(null);
       return;
     }
     e.preventDefault();
-    const corner = e.target.dataset.corner, key = editableKey(decode(hit));
+    const corner = e.target.dataset.corner, edge = e.target.classList.contains('move-edge');
+    const key = editableKey(decode(hit));
     select(key);
-    drag = {key, corner, original: {...obj()}, slide: current(), rect, page, id: e.pointerId,
+    layer.focus({preventScroll: true});
+    drag = {key, corner, edge, original: {...obj()}, slide: current(), rect: layer.getBoundingClientRect(), page, id: e.pointerId,
             x: e.clientX, y: e.clientY, moved: false};
     layer.setPointerCapture(e.pointerId);
   };
@@ -280,17 +344,13 @@ export function attachSurface(
     frame = 0;
     if (layer.hasPointerCapture(e.pointerId)) layer.releasePointerCapture(e.pointerId);
     if (d.moved) {
-      lastTap = null;
       if (canceled) Object.assign(obj(), d.original);
       inspector();
       drawHits();
       if (canceled) render(); else edited();
-    } else if (!canceled && !d.corner && obj()?.type === 'text') {
-      const now = performance.now();
-      if (lastTap?.key === d.key && now - lastTap.time < 420 && Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<12) {
-        lastTap = null;
-        startText(d.key);
-      } else lastTap = {key: d.key, time: now, x: e.clientX, y: e.clientY};
+    } else if (!canceled && !d.corner) {
+      showInspector(true);
+      if (!d.edge && obj()?.type === 'text') startText(d.key);
     }
   }
   layer.onpointerup = e => finishGesture(e, false);
@@ -298,23 +358,14 @@ export function attachSurface(
   layer.onclick = e => {
     const hit = e.target.closest('.hit');
     if (hit && e.detail === 0) {
+      showInspector(true);
       const key = editableKey(decode(hit));
-      if (selected === key && obj()?.type === 'text') startText(key);
+      if (current().elements[key]?.type === 'text') startText(key);
       else select(key);
       if (inline === null) layer.querySelector('.active')?.focus({preventScroll: true});
     }
   };
-  document.addEventListener('keydown', e => {
-    if (!placing) return;
-    if (e.key === 'Escape') {cancelPlacement(); $('insert-text').focus();}
-    if (e.key === 'Enter' && e.target === layer) {
-      e.preventDefault();
-      const p = pageSize(current());
-      placeAt(p.w / 2, p.h / 2);
-    }
-  });
   function append(el) {
-    cancelPlacement();
     current().elements.push(el);
     select(current().elements.length - 1);
     edited();
@@ -334,7 +385,7 @@ export function attachSurface(
       autoTypography: !!s.style.autoTypography,
       lang: s.lang,
       bold: false,
-      align: s.style.align === 'Justify' ? 'Left' : s.style.align
+      align: s.style.align
     };
   }
   attachBrandLibrary({
@@ -365,14 +416,71 @@ export function attachSurface(
       status(asset.kind + ' inserted on ' + (all ? 'every slide.' : 'this slide.'));
     }
   });
-  $('insert-text').onclick = () => {
-    if (placing) {cancelPlacement(); return;}
+  function insertTextAt(x, y) {
+    const el = textBox(''), page = pageSize(current());
+    el.h = Math.min(page.h, Math.ceil(el.size * 2.2));
+    el.y = y === undefined ? (page.h - el.h) / 2 : clamp(y, 0, page.h - el.h);
+    if (x !== undefined) {
+      el.x = clamp(x, 0, page.w - 24);
+      el.w = Math.min(el.w, page.w - el.x);
+    }
+    append(el);
+    startText(selected);
+  }
+  function setPlacement(on) {
+    layer.classList.toggle('placing-text', on);
+    if (!centerNewText) $('insert-text').setAttribute('aria-pressed', String(on));
+    $('placement-hint').hidden = !on;
+  }
+  const addText = $('insert-text');
+  addText.onpointerdown = e => {
+    if (layer.classList.contains('placing-text')) e.preventDefault();
+  };
+  addText.onclick = () => {
+    if (layer.classList.contains('placing-text')) {
+      setPlacement(false);
+      addText.focus();
+      return;
+    }
+    if (centerNewText) { insertTextAt(); return; }
     select(null);
-    placing = true;
-    layer.classList.add('placing');
-    $('place-hint').hidden = false;
-    $('insert-text').setAttribute('aria-pressed', 'true');
+    setPlacement(true);
     layer.focus({preventScroll: true});
+  };
+  layer.addEventListener('blur', () => setPlacement(false));
+  layer.addEventListener('keydown', e => {
+    if (!layer.classList.contains('placing-text') || e.isComposing) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      $('insert-text').focus();
+    } else if (e.key === 'Enter' && !e.repeat) {
+      e.preventDefault();
+      insertTextAt();
+    }
+  });
+  function openCollage(existing) {
+    const slide = current();
+    editCollage({dialog, readFile, page:pageSize(slide), existing, apply: model => {
+      if (slide !== current()) return;
+      if (!existing) {append(model); return;}
+      const index = slide.elements.indexOf(existing);
+      if (index < 0) return;
+      slide.elements[index] = model;
+      select(index);
+      edited();
+    }});
+  }
+  $('insert-collage').onclick = () => openCollage(null);
+  $('edit-collage').onclick = () => openCollage(obj());
+  for (const key of ['zoom', 'panX', 'panY']) {
+    const field = $('object-' + key);
+    field.oninput = () => {obj()[key] = +field.value; edited(field);};
+  }
+  $('image-cover').onchange = e => {obj().cover = e.target.checked; edited();};
+  $('reset-crop').onclick = () => {
+    Object.assign(obj(), normalizeCrop());
+    if (obj().type === 'image') obj().cover = false;
+    inspector(); edited();
   };
   $('insert-image').onclick = () => $('insert-image-file').click();
   $('insert-image-file').onchange = async e => {
@@ -482,15 +590,47 @@ export function attachSurface(
       edited(range);
     };
   }
-  $('edit-words').onclick = () => startText(selected);
-  $('finish-element').onclick = () => select(null);
-  for (const id of ['text', 'x', 'y', 'w', 'h', 'size', 'color', 'bold', 'align', 'lang', 'family']) {
+  // Keep the insertion point when a formatting button is clicked during typing.
+  for (const button of [...toggles, ...alignButtons]) {
+    button.onmousedown = e => { if (inline !== null) e.preventDefault(); };
+    button.onclick = () => {
+      const el = obj();
+      if (el?.type !== 'text') return;
+      if (button.dataset.align) {
+        el.align = $('layer-align').value = button.dataset.align;
+      } else {
+        const key = button.dataset.toggle;
+        el[key] = !el[key];
+      }
+      syncFormat(el);
+      drawHits();
+      edited();
+    };
+  }
+  for (const field of ribbonFields) {
+    const event = field.type === 'color' ? 'input' : 'change';
+    field.addEventListener(event, () => {
+      const side = $('layer-' + field.dataset.field);
+      side.value = field.value;
+      side.dispatchEvent(new Event(event));
+    });
+  }
+  moreFormat.onclick = () => showExtraFormat(extraFormat.hidden);
+  $('slide-settings').onclick = () => {
+    select(null);
+    showInspector(true);
+  };
+  $('close-settings').onclick = () => {
+    showInspector(false);
+    (layer.querySelector('.active') || $('slide-settings')).focus({preventScroll: true});
+  };
+  for (const id of ['x', 'y', 'w', 'h', 'size', 'lineHeight', 'color', 'align', 'lang', 'family']) {
     const field = $('layer-' + id);
-    field.addEventListener(['text', 'color'].includes(id) ? 'input' : 'change', () => {
+    field.addEventListener(id === 'color' ? 'input' : 'change', () => {
       const el = obj();
       if (!el) return;
       if (field.type === 'number') {
-        if (!field.value || !Number.isFinite(+field.value)) {
+        if (!field.value || !Number.isFinite(+field.value) || (id === 'lineHeight' && !field.validity.valid)) {
           inspector();
           return;
         }
@@ -499,9 +639,10 @@ export function attachSurface(
           y: [0, pageSize(current()).h - el.h],
           w: [24, pageSize(current()).w - el.x],
           h: [24, pageSize(current()).h - el.y],
-          size: [0.1, Number.MAX_SAFE_INTEGER]
         };
-        el[id] = id === 'size' ? Math.max(.1, +field.value) : clamp(+field.value, ...bounds[id]);
+        if (id === 'lineHeight') el[id] = +field.value;
+        else if (id === 'size') el[id] = Math.max(.1, +field.value);
+        else el[id] = clamp(+field.value, ...bounds[id]);
         field.value = el[id];
       } else
         el[id] = field.type === 'checkbox' ? field.checked : field.value;
@@ -512,11 +653,12 @@ export function attachSurface(
         el.align = l.dir === 'rtl' ? 'Right' : 'Left';
         inspector();
       }
-      edited(id === 'text' ? field : null);
+      if (el.type === 'text') syncFormat(el);
+      edited();
     });
   }
   const styleKeys = [
-    'family', 'autoTypography', 'lang', 'size', 'color', 'bold', 'align', 'lineHeight', 'paragraphGap', 'opacity', 'blur',
+    'family', 'autoTypography', 'lang', 'size', 'color', 'bold', 'italic', 'underline', 'align', 'lineHeight', 'paragraphGap', 'opacity', 'blur',
     'fillOpacity', ...Object.keys(effects)
   ];
   $('copy-style').onclick = () => {
@@ -543,11 +685,24 @@ export function attachSurface(
     el.y = Math.min(pageSize(current()).h - el.h, el.y + 20);
     append(el);
   };
-  $('layer-delete').onclick = () => {
+  function deleteSelectedObject() {
+    if (!obj() || drag) return;
+    endEdit();
     current().elements.splice(selected, 1);
     select(null);
     edited();
-  };
+    layer.focus({preventScroll: true});
+  }
+  $('layer-delete').onclick = deleteSelectedObject;
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+    if (!obj() || drag || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey ||
+        e.shiftKey || $('dialog').open || document.querySelector('main').inert) return;
+    if (e.target.isContentEditable || e.target.closest?.('input, textarea, select')) return;
+    if (e.target !== document.body && !e.target.closest?.('.stage, #inspector')) return;
+    e.preventDefault();
+    if (!e.repeat) deleteSelectedObject();
+  });
   for (const [id, d] of [['layer-back', -1], ['layer-front', 1]])
     $(id).onclick = () => {
       const a = current().elements, to = selected + d;
@@ -606,5 +761,5 @@ export function attachSurface(
     search.focus();
   };
   new ResizeObserver(drawHits).observe(layer);
-  return {reset, drawHits, inspector, cancelPlacement};
+  return {reset, drawHits, inspector, get editingText() { return inline; }};
 }

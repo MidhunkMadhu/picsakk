@@ -1,8 +1,10 @@
-const cacheName = "picsakk-4cfa5a88d0b29045a755";
+const cacheName = "picsakk-1d68f2f3909ce785cff6";
 const assets = [
   "./app.js",
   "./backgrounds.js",
   "./brand.js",
+  "./collage-editor.js",
+  "./collage.js",
   "./dimensions.js",
   "./draft.js",
   "./effects.js",

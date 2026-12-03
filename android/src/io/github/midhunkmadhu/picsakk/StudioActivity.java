@@ -88,7 +88,10 @@ public final class StudioActivity extends Activity {
                 if (pendingPick != null) pendingPick.onReceiveValue(null);
                 pendingPick = result;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
+                String[] types = params.getAcceptTypes();
+                intent.setType(types.length == 1 && types[0].contains("/") ? types[0] : "*/*");
+                if (types.length > 1) intent.putExtra(Intent.EXTRA_MIME_TYPES, types);
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try { startActivityForResult(intent, PICK_FILE); }
                 catch (RuntimeException e) { pendingPick.onReceiveValue(null); pendingPick = null; }
                 return true;
@@ -266,7 +269,17 @@ public final class StudioActivity extends Activity {
         super.onActivityResult(request, result, data);
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (request == PICK_FILE && pendingPick != null) {
-            pendingPick.onReceiveValue(uri == null ? null : new Uri[]{uri});
+            android.content.ClipData items = result == RESULT_OK && data != null ? data.getClipData() : null;
+            java.util.ArrayList<Uri> picked = new java.util.ArrayList<>();
+            if (items != null) {
+                for (int i = 0; i < items.getItemCount(); i++) {
+                    Uri item = items.getItemAt(i).getUri();
+                    if (item != null && "content".equals(item.getScheme())) picked.add(item);
+                }
+            } else if (uri != null && "content".equals(uri.getScheme())) {
+                picked.add(uri);
+            }
+            pendingPick.onReceiveValue(picked.isEmpty() ? null : picked.toArray(new Uri[0]));
             pendingPick = null;
         }
         if (request == PICK_BRAND && brandRequest != 0) {

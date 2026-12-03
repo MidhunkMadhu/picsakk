@@ -1,3 +1,4 @@
+import {normalizeCollage, normalizeCrop} from './collage.js';
 import {pageSize} from './dimensions.js';
 import {findBackground} from './backgrounds.js';
 import {fontFiles, languages} from './font-catalog.js';
@@ -17,6 +18,9 @@ export const styleDefaults = {
   backgroundBlur: 0,
   photoOpacity: 100,
   photoBlur: 0,
+  photoZoom: 1,
+  photoPanX: .5,
+  photoPanY: .5,
   accent: '#3044bf',
   align: 'Left',
   vertical: 'Top',
@@ -52,11 +56,12 @@ export function normalizeElements(rows, style, lang, customFamilies, warnings, p
   if (rows === undefined) return [];
   if (!Array.isArray(rows)) throw Error('A slide has invalid elements.');
   return rows.map(el => {
-    if (!el || !['text', 'image', 'sticker'].includes(el.type)) throw Error('Unknown slide element.');
+    if (!el || !['text', 'image', 'sticker', 'collage'].includes(el.type)) throw Error('Unknown slide element.');
     const clamp = (n, min, max, base) => Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : base;
     const w = clamp(el.w, 24, page.w, 360), h = clamp(el.h, 24, page.h, 120);
     const box = {
       type: el.type,
+      ...normalizeCrop(el),
       x: clamp(el.x, 0, page.w - w, 0),
       y: clamp(el.y, 0, page.h - h, 0),
       w,
@@ -65,11 +70,12 @@ export function normalizeElements(rows, style, lang, customFamilies, warnings, p
       blur: clamp(el.blur, 0, 40, 0)
     };
     if (typeof el.brandName === 'string' && el.brandName) box.brandName = el.brandName.slice(0, 255);
+    if (el.type === 'collage') return {...box, ...normalizeCollage(el)};
     if (el.type === 'image') {
       if (typeof el.src !== 'string' ||
           !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/.test(el.src))
         throw Error('An inserted image is invalid.');
-      return {...box, src: el.src};
+      return {...box, src: el.src, cover: el.cover === true};
     }
     const color = /^#[0-9a-f]{6}$/i.test(el.color) ? el.color : style.foreground;
     if (el.type === 'sticker') {
@@ -119,6 +125,9 @@ const limits = {
   backgroundBlur: [0, 40],
   photoOpacity: [0, 100],
   photoBlur: [0, 40],
+  photoZoom: [1, 8],
+  photoPanX: [0, 1],
+  photoPanY: [0, 1],
   size: [16, 140],
   margin: [24, 200],
   line_height: [1, 2.5],

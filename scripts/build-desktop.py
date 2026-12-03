@@ -32,8 +32,8 @@ with tempfile.TemporaryDirectory() as work:
         macos.mkdir(parents=True)
         res.mkdir()
         plist = dict(CFBundleName="Picsakk", CFBundleDisplayName="Picsakk",
-                     CFBundleIdentifier="io.github.midhunkmadhu.picsakk", CFBundleVersion="7",
-                     CFBundleShortVersionString="2.4", CFBundleIconFile="Studio.icns",
+                     CFBundleIdentifier="io.github.midhunkmadhu.picsakk", CFBundleVersion="12",
+                     CFBundleShortVersionString="2.5.4", CFBundleIconFile="Studio.icns",
                      CFBundleExecutable="Picsakk", CFBundlePackageType="APPL",
                      LSMinimumSystemVersion="13.3", NSHighResolutionCapable=True,
                      NSPrincipalClass="NSApplication")
