@@ -1,6 +1,7 @@
 import {nativeApp, nativeCall} from './save.js';
 
 export function attachWindowControls(flushDraft, report) {
+  if (nativeApp === 'Android') return;
   const header = document.querySelector('header'), main = document.querySelector('main');
   const controls = document.getElementById('window-controls');
   const close = document.getElementById('mac-close'), minimize = document.getElementById('mac-min');

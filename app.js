@@ -3,7 +3,7 @@ import {pageSize, resizePage, setPreviewSize} from './dimensions.js';
 import {readDraft, writeDraft} from './draft.js';
 import {showExport} from './export-panel.js';
 import {fillLanguageMenu, languages} from './font-catalog.js';
-import {blankProject, openProject} from './project.js';
+import {blankProject, displayProjectName, openProject} from './project.js';
 import {families, fitElement, fits, paginate, paint, prepare, registerCustom} from './render.js';
 import {canPickFolder, destination, nativeApp, nativeCall, safeName} from './save.js';
 import {attachSurface} from './surface.js';
@@ -23,6 +23,8 @@ const paths = {
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   left: 'm14 6-6 6 6 6',
   right: 'm10 6 6 6-6 6',
+  undo: 'M9 4 3 10l6 6 M4 10h10a7 7 0 0 1 7 7v3',
+  redo: 'm15 4 6 6-6 6 M20 10H10a7 7 0 0 0-7 7v3',
   copy: 'M8 8h12v13H8z M16 5V3H4v13h1',
   trash: 'M3 6h18 M9 6V3h6v3 M6 6l1 14h10l1-14 M10 10v6m4-6v6',
   sliders: 'M4 7h8m4 0h4 M4 17h3m5 0h8 M12 4v6 M9 14v6',
@@ -40,6 +42,18 @@ for (const el of document.querySelectorAll('[data-icon]')) {
 let surface, dirty = false, ready = false, storedSnapshot, group = null, lastEdit = 0;
 const history = [], future = [];
 let project = blankProject(), index = 0, renderId = 0, timer, installPrompt = null;
+const previewEdges = new Map([['fast', 540], ['balanced', 720], ['high', 1080]]);
+const qualityKey = 'picsakk-preview-quality';
+let previewQuality = nativeApp === 'Android' ? 'balanced' : 'high';
+try {
+  const saved = localStorage.getItem(qualityKey);
+  if (previewEdges.has(saved)) previewQuality = saved;
+} catch {
+  // The preference still works for this session when storage is unavailable.
+}
+function sizePreview() {
+  setPreviewSize($('canvas'), current(), previewEdges.get(previewQuality));
+}
 const customNames = [], styleFields = [
   'background', 'foreground', 'accent', 'art', 'align', 'vertical', 'margin', 'line_height', 'paragraph_gap',
   'bold', 'signature', 'numbers', 'image_mode', 'image_opacity', 'backgroundOpacity', 'backgroundBlur',
@@ -155,8 +169,7 @@ function sync() {
   const {width, height} = pageSize(slide);
   $('format-size').textContent = width + ' × ' + height + ' px';
   $('board').style.setProperty('--ratio', width / height);
-  setPreviewSize($('canvas'), slide, 1080);
-  $('name').value = project.name;
+  sizePreview();
   $('title').value = slide.title;
   $('body').value = slide.text;
   fillLanguageMenu($('lang'), slide.lang);
@@ -199,10 +212,12 @@ function moveSlide(from, to) {
 const compactViewport = matchMedia('(max-width:680px)');
 const slideRail = $('slide-rail'), toggleSlides = $('toggle-slides');
 function showThumbnails(open) {
+  const visibilityChanged = open === slideRail.hidden;
   slideRail.hidden = !open;
   slideRail.parentElement.classList.toggle('slides-hidden', !open);
   toggleSlides.setAttribute('aria-expanded', String(open));
   toggleSlides.title = open ? 'Hide slide thumbnails' : 'Show slide thumbnails';
+  if (ready && visibilityChanged) render(true);
 }
 toggleSlides.onclick = () => showThumbnails(slideRail.hidden);
 compactViewport.addEventListener('change', () => showThumbnails(!compactViewport.matches));
@@ -254,11 +269,11 @@ function previewGesture() {
 }
 async function render(all = false) {
   const revision = ++renderId, slides = project.slides;
-  if (all) rail();
+  if (all && !slideRail.hidden) rail();
   const draw = async (slide, i) => {
     const img = await prepare(slide);
     if (revision !== renderId || slides[i] !== slide) return;
-    const c = $('slides').children[i]?.querySelector('canvas');
+    const c = !slideRail.hidden && $('slides').children[i]?.querySelector('canvas');
     if (c) paint(c, slide, i, slides.length, img);
     if (i === index) {
       const stack = families(slide).map(name => JSON.stringify(name)).join(',') + ', sans-serif';
@@ -280,11 +295,16 @@ async function render(all = false) {
     }
   };
   try {
-    await Promise.all(slides.map(
-        (s, i) => all || i === index || !$('slides').children[i]?.dataset.ready ? draw(s, i).then(() => {
-          if (revision === renderId && $('slides').children[i]) $('slides').children[i].dataset.ready = '1';
-        }) :
-                                                                                  null));
+    if (slideRail.hidden) {
+      await draw(slides[index], index);
+    } else {
+      await Promise.all(slides.map(async (slide, i) => {
+        const thumb = $('slides').children[i];
+        if (!all && i !== index && thumb.dataset.ready) return;
+        await draw(slide, i);
+        if (revision === renderId) thumb.dataset.ready = '1';
+      }));
+    }
   } catch (e) {
     if (revision === renderId) report(e);
   }
@@ -293,10 +313,6 @@ function edited(field = null) {
   changed(field);
   render();
 }
-$('name').oninput = e => {
-  project.name = e.target.value;
-  changed(e.target);
-};
 for (const [id, field] of [['body', 'text'], ['title', 'title']])
   $(id).oninput = e => {
     current()[field] = e.target.value;
@@ -473,10 +489,11 @@ $('resize-page').onclick = () => {
 function newProject() {
   dialog(
       'Start a new project?',
-      '<p id="replace-warning"></p><label>New project name<input id="new-name" placeholder="Untitled carousel" maxlength="80"></label>' + sizeFields + '<div class="dialog-actions"><button id="cancel-new">Cancel</button><button id="backup-draft">Save a copy</button><button class="primary" id="confirm-new">Replace draft and start</button></div>');
+      '<p id="replace-warning"></p>' + sizeFields + '<div class="dialog-actions"><button id="cancel-new">Cancel</button><button id="backup-draft">Save a copy</button><button class="primary" id="confirm-new">Replace draft and start</button></div>');
   const read = sizeControls(2160, 2160);
-  $('replace-warning').textContent = 'Starting a new project will delete the current local draft of “' +
-      project.name + '”. Any JSON copies you saved will still be available.';
+  const title = displayProjectName(project.name);
+  $('replace-warning').textContent = 'Starting a new project will delete the current local draft' +
+      (title ? ' of “' + title + '”' : '') + '. Any JSON copies you saved will still be available.';
   $('cancel-new').onclick = () => $('dialog').close();
   $('backup-draft').onclick = async () => {
     if (await saveProject() && $('replace-warning'))
@@ -485,7 +502,7 @@ function newProject() {
   $('confirm-new').onclick = () => {
     const size = read();
     if (!size) return;
-    replaceProject(blankProject($('new-name').value.trim() || 'Untitled carousel', ...size));
+    replaceProject(blankProject(undefined, ...size));
     $('dialog').close();
     status('New project created with one blank slide.');
   };
@@ -497,7 +514,19 @@ window.carouselNewProject = () => {
 $('project').onclick = () => {
   dialog(
       'Project options',
-      '<button id="new-project">New project…</button><button id="open-json">Open project…</button><button id="save-json">Save project</button><button id="save-as">Save project to another folder…</button><button id="credits">Font credits</button><div class="dialog-actions"><button id="earlier">Move slide earlier</button><button id="later">Move slide later</button></div><p id="project-info"></p>');
+      '<button id="new-project">New project…</button><button id="open-json">Open project…</button><button id="save-json">Save project</button><button id="save-as">Save project to another folder…</button><label>Preview quality<select id="preview-quality" aria-describedby="quality-help"><option value="fast">Fast</option><option value="balanced">Balanced</option><option value="high">High</option></select></label><p id="quality-help">Fast draws fewer pixels while editing. Choose PNG resolution when you export.</p><button id="credits">Font credits</button><div class="dialog-actions"><button id="earlier">Move slide earlier</button><button id="later">Move slide later</button></div><p id="project-info"></p>');
+  const quality = $('preview-quality');
+  quality.value = previewQuality;
+  quality.onchange = () => {
+    previewQuality = quality.value;
+    sizePreview();
+    render();
+    try {
+      localStorage.setItem(qualityKey, previewQuality);
+    } catch {
+      status('Preview quality set for this session.');
+    }
+  };
   $('project-info').textContent =
       'Drafts save on this device. Save a JSON copy to continue on another device.';
   $('open-json').onclick = () => $('project-file').click();
@@ -549,7 +578,8 @@ $('project-file').onchange = async e => {
     if (!confirm('Replace the current carousel with this project?')) return;
     replaceProject(opened.project);
     $('dialog').close();
-    status(opened.warning || 'Opened ' + f.name);
+    const title = displayProjectName(opened.project.name);
+    status(opened.warning || (title ? 'Opened “' + title + '”.' : 'Project opened.'));
   } catch (err) {
     $('dialog').close();
     report(err);
@@ -634,6 +664,27 @@ $('compose').onclick = () => {
   };
 };
 $('export').onclick = () => showExport(project, index, dialog, status);
+if (nativeApp === 'Android') {
+  const modal = $('dialog'), inspector = $('inspector'), hint = $('place-hint');
+  const updateBack = () => window.CarouselAndroid.setEditorBackEnabled(
+      modal.open || !inspector.hidden || !hint.hidden);
+  const observer = new MutationObserver(updateBack);
+  observer.observe(modal, {attributes: true, attributeFilter: ['open']});
+  for (const panel of [inspector, hint])
+    observer.observe(panel, {attributes: true, attributeFilter: ['hidden']});
+  updateBack();
+  window.carouselBack = () => {
+    if (modal.open) {
+      if (modal.dispatchEvent(new Event('cancel', {cancelable: true}))) modal.close();
+    } else if (!hint.hidden) {
+      surface.cancelPlacement();
+    } else if (!$('inline-text').hidden) {
+      $('inline-text').blur();
+    } else if (!inspector.hidden) {
+      $('close-settings').click();
+    }
+  };
+}
 attachWindowControls(saveDraft, report);
 window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();

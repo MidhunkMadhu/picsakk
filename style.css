@@ -78,7 +78,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   flex:none;
 }
 
-.brand,.top-actions,.document-head,.section-head,.stage-head,.stage-foot,.nav,.tools,.format,.preview-label,.dialog-head,.size-head,.eyebrow {
+.brand,.top-actions,.document-head,.section-head,.stage-head,.stage-foot,.nav,.tools,.format,.preview-label,.dialog-head,.size-head {
   display:flex;
   align-items:center;
 }
@@ -150,38 +150,6 @@ main {
 .document-head {
   justify-content:space-between;
   margin-bottom:22px;
-}
-
-.eyebrow {
-  font-size:.72rem;
-  font-weight:750;
-  letter-spacing:.13em;
-  color:#57617a;
-  gap:8px;
-}
-
-.line {
-  background:#5767df;
-  width:18px;
-  height:2px;
-}
-
-h1 {
-  margin:3px 0 0;
-  font-size:clamp(1.7rem,2.4vw,2.5rem);
-  line-height:1.2;
-  letter-spacing:-.05em;
-}
-
-h1 input {
-  font:inherit;
-  font-weight:700;
-  letter-spacing:inherit;
-  background:transparent;
-  border:0;
-  padding:0;
-  width:min(19ch,55vw);
-  min-width:0;
 }
 
 .format {
@@ -566,10 +534,6 @@ dialog p {
     margin-bottom:13px;
   }
 
-  .eyebrow {
-    font-size:.64rem;
-  }
-
   .format {
     font-size:.72rem;
     gap:4px;
@@ -621,7 +585,8 @@ dialog p {
 .insert-bar {padding:9px 12px;border-bottom:1px solid var(--line)}
 .history-tools {margin-left:auto}
 .insert-bar button {min-height:33px;padding:4px 9px}
-.history-tools button {font-size:1.15rem}
+.insert-bar .history-tools button {min-width:48px;min-height:48px;padding:6px;justify-content:center}
+.history-tools button .ico {width:28px;height:28px;stroke-width:2.2}
 #board {position:relative;width:100%;max-width:max(345px,calc(100dvh - 350px));aspect-ratio:1}
 #board canvas {width:100%;max-width:none}
 #hit-layer {position:absolute;inset:0}

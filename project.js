@@ -28,7 +28,11 @@ export const styleDefaults = {
   art: '',
   title_scale: 1.3
 };
-export function blankProject(name = 'Untitled carousel', width = 2160, height = 2160) {
+export const defaultProjectName = 'Untitled carousel';
+export function displayProjectName(name) {
+  return name.trim() === defaultProjectName ? '' : name;
+}
+export function blankProject(name = defaultProjectName, width = 2160, height = 2160) {
   return {
     version: 4,
     name,
@@ -177,7 +181,7 @@ export function openProject(data, customFamilies = []) {
   return {
     project: {
       version: 4,
-      name: typeof data.name === 'string' ? data.name : 'Imported carousel',
+      name: typeof data.name === 'string' ? (data.name.trim() ? data.name : defaultProjectName) : 'Imported carousel',
       source: typeof data.source === 'string' ? data.source : '',
       slides
     },

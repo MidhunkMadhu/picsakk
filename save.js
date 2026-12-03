@@ -1,5 +1,5 @@
 import {pageSize} from './dimensions.js';
-import {makeZip} from './project.js';
+import {defaultProjectName, makeZip} from './project.js';
 import {fits, paint, prepare} from './render.js';
 
 const pending = new Map();
@@ -77,12 +77,15 @@ function chunk64(bytes) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
   return btoa(binary);
 }
+function destinationLabel(location) {
+  return location.includes(defaultProjectName) ? 'the selected folder' : location;
+}
 export async function destination(name, kind, choose) {
   if (nativeApp) {
     const location = await nativeCall('begin', {folder: kind === 'folder' ? name : '', choose});
     if (!location) throw new DOMException('Canceled', 'AbortError');
     return {
-      location,
+      location: destinationLabel(location),
       async write(filename, blob) {
         await nativeCall('file', {name: filename, mime: blob.type});
         for (let offset = 0; offset < blob.size; offset += 393216) {
@@ -99,7 +102,7 @@ export async function destination(name, kind, choose) {
         await window.showDirectoryPicker({id: 'carousel-output', startIn: 'downloads', mode: 'readwrite'});
     const dir = kind === 'folder' ? await browserEntry(parent, name, true) : parent;
     return {
-      location: dir.name,
+      location: destinationLabel(dir.name),
       async write(filename, blob) {
         const file = await browserEntry(dir, filename, false), writer = await file.createWritable();
         try {

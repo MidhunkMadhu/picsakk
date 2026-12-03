@@ -3,9 +3,13 @@ import {canPickFolder, destination, exportKind, exportSlides, nativeApp, safeNam
 const $ = id => document.getElementById(id);
 export function showExport(project, index, dialog, status) {
   const count = project.slides.length, name = safeName(project.name);
+  const android = nativeApp === 'Android';
+  const destinationControl = android ?
+      '<label class="check"><input type="checkbox" id="export-dest">Choose another folder…</label>' :
+      '<label>Save to<select id="export-dest"><option value="default">Default downloads</option></select></label>';
   dialog(
       'Export pictures',
-      '<div class="pair"><label>Slides<select id="export-scope"><option value="all">All slides</option><option value="current">Current slide</option><option value="selected">Selected slides</option></select></label><label>PNG resolution<select id="export-size"></select></label></div><div id="export-picks" hidden></div><label>Save to<select id="export-dest"><option value="default">Default downloads</option></select></label><p id="export-summary"></p><button id="export-go" class="primary">Export pictures</button><p id="export-error" role="status"></p><div id="individual-files"></div>');
+      '<div class="pair"><label>Slides<select id="export-scope"><option value="all">All slides</option><option value="current">Current slide</option><option value="selected">Selected slides</option></select></label><label>PNG resolution<select id="export-size"></select></label></div><div id="export-picks" hidden></div>' + destinationControl + '<p id="export-summary"></p><button id="export-go" class="primary">Export pictures</button><p id="export-error" role="status"></p><div id="individual-files"></div>');
   const page = pageSize(project.slides[index]);
   const dimensions = size => [page.width, page.height].map(n => Math.max(1, Math.round(n * size / 2160)));
   for (const size of [2160, 1080, 3240]) {
@@ -16,7 +20,7 @@ export function showExport(project, index, dialog, status) {
   const picks = $('export-picks'), go = $('export-go'), scope = $('export-scope'), dest = $('export-dest'),
         message = $('export-error');
   if (!nativeApp) dest.add(new Option('Download individually', 'individual'));
-  if (canPickFolder) dest.add(new Option('Choose a folder…', 'choose'));
+  if (!android && canPickFolder) dest.add(new Option('Choose a folder…', 'choose'));
   const checkboxes = project.slides.map((s, i) => {
     const l = document.createElement('label'), c = document.createElement('input');
     c.type = 'checkbox';
@@ -70,7 +74,7 @@ export function showExport(project, index, dialog, status) {
       // The chooser must start while the export button's user gesture is active.
       writer = dest.value === 'individual' ?
           {individual: true} :
-          await destination(name, exportKind(indices.length), dest.value === 'choose');
+          await destination(name, exportKind(indices.length), android ? dest.checked : dest.value === 'choose');
       const files =
           await exportSlides(project.slides, indices, side, name, writer, t => message.textContent = t);
       if (files) {
