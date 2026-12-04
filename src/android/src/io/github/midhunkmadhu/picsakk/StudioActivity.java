@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -261,6 +262,15 @@ public final class StudioActivity extends Activity {
                 JSONObject args = new JSONObject(message);
                 id = args.getInt("id");
                 switch (args.getString("action")) {
+                    case "clipboardWrite":
+                        getSystemService(ClipboardManager.class).setPrimaryClip(
+                                ClipData.newPlainText("Picsakk text", args.getString("text")));
+                        break;
+                    case "clipboardRead":
+                        ClipData clip = getSystemService(ClipboardManager.class).getPrimaryClip();
+                        CharSequence text = clip != null && clip.getItemCount() > 0 ? clip.getItemAt(0).getText() : null;
+                        reply(id, text == null ? "" : text.toString(), null);
+                        return;
                     case "brandPick": pickBrand(id); return;
                     case "brandRead": reply(id,brandChunk(args),null); return;
                     case "brandInfo":

@@ -1,4 +1,5 @@
 import {attachGroupGestures, selectionBounds, transformSelection} from './selection.js';
+import {attachTextClipboard} from './text-clipboard.js';
 import {createCollage, editCollage} from './collage-editor.js';
 import {collageForEditing, normalizeCrop, updateCollageLayers} from './collage.js';
 import {pageSize} from './dimensions.js';
@@ -34,6 +35,8 @@ export function attachSurface(
   }
   const layer = $('hit-layer'), editor = $(isAndroid ? 'android-inline-text' : 'inline-text');
   const editorFrame = $('inline-frame');
+  const clipboardBar = $('text-clipboard');
+  const clipboard = attachTextClipboard(editor, clipboardBar, () => {endEdit(); drawHits();});
   const ribbon = $('text-ribbon');
   const toggles = document.querySelectorAll('[data-toggle]');
   const alignButtons = ribbon.querySelectorAll('[data-align]');
@@ -73,6 +76,7 @@ export function attachSurface(
   function endEdit() {
     if (inline === null) return;
     inline = null;
+    clipboard.close();
     editorFrame.hidden = editor.hidden = true;
     layer.classList.remove('editing');
     previewGesture();
@@ -320,7 +324,8 @@ export function attachSurface(
           }
         }
         if (active) {
-          for (const corner of ['nw', 'ne', 'sw', 'se']) {
+          const grips = isText ? ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] : ['nw', 'ne', 'sw', 'se'];
+          for (const corner of grips) {
             const grip = document.createElement('span');
             grip.className = 'resize-grip ' + corner;
             grip.dataset.corner = corner;
@@ -353,7 +358,7 @@ export function attachSurface(
       });
     }
   }
-  function startText(key, tap) {
+  function startText(key, tap, previousBounds) {
     if (selected !== key || multi.length) select(key);
     inline = key;
     if (isAndroid) editor.textContent = obj().text;
@@ -361,12 +366,19 @@ export function attachSurface(
     layer.classList.add('editing');
     previewGesture();
     editorFrame.hidden = editor.hidden = false;
+    clipboard.open();
     editor.lang = obj()?.lang || current().lang;
     editor.dir = languages.find(l => l.id === editor.lang)?.dir || 'ltr';
     drawHits();
     editor.focus({preventScroll: true});
     if (isAndroid) {
-      let range = tap && document.caretRangeFromPoint?.(tap.clientX, tap.clientY);
+      let range;
+      if (tap && previousBounds.width && previousBounds.height) {
+        const bounds = layer.getBoundingClientRect();
+        const x = bounds.left + (tap.clientX - previousBounds.left) * bounds.width / previousBounds.width;
+        const y = bounds.top + (tap.clientY - previousBounds.top) * bounds.height / previousBounds.height;
+        range = document.caretRangeFromPoint?.(x, y);
+      }
       if (!range || !editor.contains(range.startContainer)) {
         range = document.createRange();
         range.selectNodeContents(editor);
@@ -376,16 +388,19 @@ export function attachSurface(
       selection.removeAllRanges();
       selection.addRange(range);
     } else editor.setSelectionRange(editor.value.length, editor.value.length);
+    clipboard.remember();
   }
   editor.oninput = () => {
     if (inline === null) return;
     const el = obj();
     el.text = isAndroid ? editor.innerText : editor.value;
     el.h = Math.max(el.h, Math.min(pageSize(current()).h - el.y, textHeight(el)));
+    $('layer-h').value = el.h;
     if (isAndroid) previewGesture();
     edited(editor);
   };
-  editor.onblur = () => {
+  editor.onblur = e => {
+    if (clipboardBar.contains(e.relatedTarget)) return;
     endEdit();
     drawHits();
   };
@@ -450,10 +465,13 @@ export function attachSurface(
     drag.moved = true;
     const base = drag.original, el = obj(), {w, h} = drag.page, corner = drag.corner;
     if (corner) {
-      const sx = corner.endsWith('e') ? 1 : -1, sy = corner.startsWith('s') ? 1 : -1;
+      const sx = corner.includes('e') ? 1 : corner.includes('w') ? -1 : 0;
+      const sy = corner.includes('s') ? 1 : corner.includes('n') ? -1 : 0;
       const theta = (base.rotation || 0) * Math.PI / 180, cos = Math.cos(theta), sin = Math.sin(theta);
-      el.w = clamp(base.w + sx * (dx * cos + dy * sin), 24, w);
-      el.h = clamp(base.h + sy * (dy * cos - dx * sin), 24, h);
+      const maxWidth = theta ? w : sx < 0 ? base.x + base.w : w - base.x;
+      const maxHeight = theta ? h : sy < 0 ? base.y + base.h : h - base.y;
+      el.w = sx ? clamp(base.w + sx * (dx * cos + dy * sin), 24, maxWidth) : base.w;
+      el.h = sy ? clamp(base.h + sy * (dy * cos - dx * sin), 24, maxHeight) : base.h;
       const ox = sx * (el.w - base.w) / 2, oy = sy * (el.h - base.h) / 2;
       el.x = clamp(base.x + (base.w - el.w) / 2 + ox * cos - oy * sin, 0, w - el.w);
       el.y = clamp(base.y + (base.h - el.h) / 2 + ox * sin + oy * cos, 0, h - el.h);
@@ -479,7 +497,7 @@ export function attachSurface(
       if (canceled) render(); else edited();
     } else if (!canceled && !d.corner) {
       showInspector(true);
-      if (!d.edge && obj()?.type === 'text') startText(d.key, e);
+      if (!d.edge && obj()?.type === 'text') startText(d.key, e, d.rect);
       if (obj()?.type === 'collage') openCollage(obj());
     }
   }

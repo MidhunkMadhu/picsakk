@@ -167,6 +167,13 @@ class Window(Gtk.Window):
 
     def perform(self, args):
         action = args["action"]
+        if action == "clipboardWrite":
+            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            clipboard.set_text(args["text"], -1)
+            clipboard.store()
+            return True
+        if action == "clipboardRead":
+            return Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text() or ""
         if action.startswith("brand"):
             return self.brand(args)
         if action == "windowState":

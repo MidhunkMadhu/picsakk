@@ -202,6 +202,14 @@ final class Studio: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         }
         do {
             switch action {
+            case "clipboardWrite":
+                guard let text = args["text"] as? String else { throw CocoaError(.fileWriteUnknown) }
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                guard pasteboard.setString(text, forType: .string) else { throw CocoaError(.fileWriteUnknown) }
+                replyHandler(true, nil)
+            case "clipboardRead":
+                replyHandler(NSPasteboard.general.string(forType: .string) ?? "", nil)
             case "brandPick": pickBrand(replyHandler)
             case "brandInfo": replyHandler((try? brandURL(args["ref"] as? String ?? "")) != nil,nil)
             case "brandRead":

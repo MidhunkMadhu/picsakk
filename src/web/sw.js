@@ -1,4 +1,4 @@
-const cacheName = "picsakk-817969fc67172602e3d3";
+const cacheName = "picsakk-95e8e6a67a13cb92827a";
 const assets = [
   "./app.js",
   "./backgrounds.js",
@@ -101,6 +101,7 @@ const assets = [
   "./style.css",
   "./surface.js",
   "./symbols.js",
+  "./text-clipboard.js",
   "./window-controls.js"
 ];
 self.addEventListener('install', event => {
