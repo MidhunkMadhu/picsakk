@@ -155,7 +155,7 @@ $('undo').onclick = () => travel(history, future);
 $('redo').onclick = () => travel(future, history);
 document.addEventListener('keydown', e => {
   if (e.isComposing || $('dialog').open || e.altKey || !(e.ctrlKey || e.metaKey)) return;
-  if (e.key.toLowerCase() === 'z' && !e.target.matches('textarea,input')) {
+  if (e.key.toLowerCase() === 'z' && !e.target.isContentEditable && !e.target.matches('textarea,input')) {
     e.preventDefault();
     e.shiftKey ? travel(future, history) : travel(history, future);
   }
@@ -653,7 +653,7 @@ $('compose').onclick = () => {
 $('export').onclick = () => showExport(project, index, dialog, status);
 if (nativeApp === 'Android') {
   document.body.classList.add('android-editor');
-  const modal = $('dialog'), editor = $('inline-text'), deleteObject = $('layer-delete');
+  const modal = $('dialog'), editor = $('android-inline-text'), deleteObject = $('layer-delete');
   const multiSelect = $('multi-select');
   const updateBack = () => window.CarouselAndroid.setEditorBackEnabled(
       modal.open || !editor.hidden || !deleteObject.hidden || multiSelect.getAttribute('aria-pressed') === 'true');
@@ -666,8 +666,8 @@ if (nativeApp === 'Android') {
   window.carouselBack = () => {
     if (modal.open) {
       if (modal.dispatchEvent(new Event('cancel', {cancelable: true}))) modal.close();
-    } else if (!$('inline-text').hidden) {
-      $('inline-text').blur();
+    } else if (!editor.hidden) {
+      editor.blur();
     } else if (!deleteObject.hidden || multiSelect.getAttribute('aria-pressed') === 'true') {
       surface.reset();
       surface.drawHits();

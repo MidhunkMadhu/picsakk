@@ -32,19 +32,8 @@ export function attachSurface(
     $('layer-delete').lastChild.textContent = 'Delete object';
     $('layer-delete').title = 'Delete selected object (Delete or Backspace)';
   }
-  const layer = $('hit-layer'), editor = $('inline-text');
+  const layer = $('hit-layer'), editor = $(isAndroid ? 'android-inline-text' : 'inline-text');
   const editorFrame = $('inline-frame');
-  if (isAndroid) {
-    // Keep the focused WebView input outside the scaled and clipped slide.
-    layer.closest('.mat').after(editorFrame);
-    editor.setAttribute('aria-label', 'Edit selected text');
-    const done = document.createElement('button');
-    done.type = 'button';
-    done.textContent = 'Done';
-    done.onpointerdown = e => e.preventDefault();
-    done.onclick = () => editor.blur();
-    editorFrame.append(done);
-  }
   const ribbon = $('text-ribbon');
   const toggles = document.querySelectorAll('[data-toggle]');
   const alignButtons = ribbon.querySelectorAll('[data-align]');
@@ -317,32 +306,38 @@ export function attachSurface(
       el.setAttribute('aria-label', 'Select ' + describe(b));
       position(el, b, page);
       if (el !== layer.children[index]) layer.insertBefore(el, layer.children[index] || null);
-      if (grouped || selected !== b.key) el.replaceChildren();
-      else if (!el.childElementCount) {
-        if (isText) {
+      const active = !grouped && selected === b.key;
+      const edges = !grouped && isText;
+      const handles = (edges ? 'edges' : '') + (active ? ' grips' : '');
+      if (handles !== (el.dataset.handles || '')) {
+        el.dataset.handles = handles;
+        el.replaceChildren();
+        if (edges) {
           for (const side of ['top', 'right', 'bottom', 'left']) {
             const edge = document.createElement('span');
             edge.className = 'move-edge ' + side;
             el.append(edge);
           }
         }
-        for (const corner of ['nw', 'ne', 'sw', 'se']) {
-          const grip = document.createElement('span');
-          grip.className = 'resize-grip ' + corner;
-          grip.dataset.corner = corner;
-          el.append(grip);
+        if (active) {
+          for (const corner of ['nw', 'ne', 'sw', 'se']) {
+            const grip = document.createElement('span');
+            grip.className = 'resize-grip ' + corner;
+            grip.dataset.corner = corner;
+            el.append(grip);
+          }
         }
       }
     }
     for (const node of existing.values()) node.remove();
-    if (inline !== null && !isAndroid) {
+    if (inline !== null) {
       const b = all.find(b => b.key === inline);
       if (!b) return;
       const el = s.elements[inline], scale = layer.clientWidth / page.w;
       position(editorFrame, b, page);
       const zoom = el.zoom ?? 1;
       editor.style.transformOrigin = (el.panX ?? .5) * 100 + '% ' + (el.panY ?? .5) * 100 + '%';
-      editor.style.transform = 'scale(' + zoom + ')';
+      editor.style.transform = zoom === 1 ? 'none' : 'scale(' + zoom + ')';
       const names = families({text: el.text, style: el});
       Object.assign(editor.style, {
         fontSize: displaySize(el.size, names) * scale + 'px',
@@ -352,30 +347,42 @@ export function attachSurface(
         textDecoration: el.underline ? 'underline' : 'none',
         textAlign: el.align.toLowerCase(),
         lineHeight: String(el.lineHeight ?? 1.16),
-        color: el.color,
+        color: isAndroid ? 'transparent' : el.color,
         caretColor: el.color,
         padding: ((el.padding || 0) + (el.borderWidth || 0) / 2) * scale + 'px'
       });
     }
   }
-  function startText(key) {
+  function startText(key, tap) {
     if (selected !== key || multi.length) select(key);
     inline = key;
-    editor.value = obj().text;
-    layer.classList.toggle('editing', !isAndroid);
+    if (isAndroid) editor.textContent = obj().text;
+    else editor.value = obj().text;
+    layer.classList.add('editing');
     previewGesture();
     editorFrame.hidden = editor.hidden = false;
     editor.lang = obj()?.lang || current().lang;
     editor.dir = languages.find(l => l.id === editor.lang)?.dir || 'ltr';
     drawHits();
-    editor.focus({preventScroll: !isAndroid});
-    editor.setSelectionRange(editor.value.length, editor.value.length);
+    editor.focus({preventScroll: true});
+    if (isAndroid) {
+      let range = tap && document.caretRangeFromPoint?.(tap.clientX, tap.clientY);
+      if (!range || !editor.contains(range.startContainer)) {
+        range = document.createRange();
+        range.selectNodeContents(editor);
+        range.collapse(false);
+      }
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    } else editor.setSelectionRange(editor.value.length, editor.value.length);
   }
   editor.oninput = () => {
     if (inline === null) return;
     const el = obj();
-    el.text = editor.value;
+    el.text = isAndroid ? editor.innerText : editor.value;
     el.h = Math.max(el.h, Math.min(pageSize(current()).h - el.y, textHeight(el)));
+    if (isAndroid) previewGesture();
     edited(editor);
   };
   editor.onblur = () => {
@@ -438,7 +445,8 @@ export function attachSurface(
     if (!drag || drag.id !== e.pointerId || current() !== drag.slide) return;
     const dx = (e.clientX - drag.x) * drag.page.w / drag.rect.width;
     const dy = (e.clientY - drag.y) * drag.page.h / drag.rect.height;
-    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 3) return;
+    const threshold = e.pointerType === 'touch' ? 8 : 3;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < threshold) return;
     drag.moved = true;
     const base = drag.original, el = obj(), {w, h} = drag.page, corner = drag.corner;
     if (corner) {
@@ -471,7 +479,7 @@ export function attachSurface(
       if (canceled) render(); else edited();
     } else if (!canceled && !d.corner) {
       showInspector(true);
-      if (!d.edge && obj()?.type === 'text') startText(d.key);
+      if (!d.edge && obj()?.type === 'text') startText(d.key, e);
       if (obj()?.type === 'collage') openCollage(obj());
     }
   }
@@ -482,7 +490,7 @@ export function attachSurface(
     if (hit && e.detail === 0) {
       showInspector(true);
       const key = editableKey(decode(hit));
-      if (current().elements[key]?.type === 'text') startText(key);
+      if (current().elements[key]?.type === 'text' && !e.target.closest('.move-edge, .resize-grip')) startText(key);
       else {
         select(key);
         if (obj()?.type === 'collage') openCollage(obj());

@@ -151,7 +151,7 @@ export function attachGroupGestures({layer, available, keys, select, allBoxes, e
     toggle(/^\d+$/.test(hit.dataset.key)?Number(hit.dataset.key):hit.dataset.key);
   },true);
   document.addEventListener('keydown',e=>{
-    if (!available() || e.defaultPrevented || e.isComposing || e.target.closest?.('input,textarea,select,[contenteditable=true]')) return;
+    if (!available() || e.defaultPrevented || e.isComposing || e.target.isContentEditable || e.target.closest?.('input,textarea,select')) return;
     if (!e.target.closest?.('.stage') && !(e.target===document.body && (mode || keys().length))) return;
     if ((e.ctrlKey||e.metaKey) && !e.altKey && e.key.toLowerCase()==='a') {e.preventDefault(); selectAll();}
     if (e.key==='Escape' && !gesture) {setMode(false); select([]); focus();}
