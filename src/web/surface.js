@@ -36,9 +36,12 @@ export function attachSurface(
   const layer = $('hit-layer'), editor = $(isAndroid ? 'android-inline-text' : 'inline-text');
   const editorFrame = $('inline-frame');
   const clipboardBar = $('text-clipboard');
-  const clipboard = attachTextClipboard(editor, clipboardBar, () => {endEdit(); drawHits();});
+  const clipboard = attachTextClipboard(editor, clipboardBar, () => startText(editableKey(selected)), () => {
+    endEdit();
+    drawHits();
+  });
   const ribbon = $('text-ribbon');
-  const toggles = document.querySelectorAll('[data-toggle]');
+  const toggles = ribbon.querySelectorAll('[data-toggle]');
   const alignButtons = ribbon.querySelectorAll('[data-align]');
   const ribbonFields = ribbon.querySelectorAll('[data-field]');
   let multi = [], flowPreview = new Map();
@@ -76,7 +79,7 @@ export function attachSurface(
   function endEdit() {
     if (inline === null) return;
     inline = null;
-    clipboard.close();
+    clipboard.reset();
     editorFrame.hidden = editor.hidden = true;
     layer.classList.remove('editing');
     previewGesture();
@@ -144,11 +147,6 @@ export function attachSurface(
     moreFormat.setAttribute('aria-expanded', String(open));
     syncExtraFormat();
   }
-  function syncFormat(el) {
-    for (const button of toggles) button.setAttribute('aria-pressed', String(!!el[button.dataset.toggle]));
-    for (const button of alignButtons) button.setAttribute('aria-pressed', String(el.align === button.dataset.align));
-    for (const field of ribbonFields) field.value = $('layer-' + field.dataset.field).value;
-  }
   function showInspector(open) {
     $('inspector').hidden = !open;
     $('slide-settings').setAttribute('aria-expanded', String(open));
@@ -162,6 +160,7 @@ export function attachSurface(
       remove.lastChild.textContent = grouped ? 'Delete ' + multi.length + ' objects' : el?.cellId ? 'Delete photo' : 'Delete object';
       remove.title = remove.lastChild.textContent + ' (Delete or Backspace)';
     }
+    clipboardBar.hidden = !isText || grouped;
     ribbon.disabled = !isText;
     if (ribbon.disabled) showExtraFormat(false);
     $('selection-pane').hidden = !el || !!collageEditor;
@@ -179,10 +178,10 @@ export function attachSurface(
     $('image-cover-label').hidden = !targets.every(item => item.type === 'image');
     $('image-cover').checked = !!el.cover;
     for (const [key, value] of Object.entries(normalizeCrop(el))) $('object-' + key).value = value;
-    for (const id of ['layer-type', 'layer-size-label', 'layer-format', 'layer-fit'])
+    for (const id of ['layer-type', 'layer-fit'])
       $(id).hidden = !isText;
-    $('layer-color-label').hidden = targets.some(item => ['image', 'collage'].includes(item.type));
-    for (const id of ['x', 'y', 'w', 'h', 'color', 'size', 'align']) {
+    $('layer-color-label').hidden = targets.some(item => item.type !== 'sticker');
+    for (const id of ['x', 'y', 'w', 'h', 'color']) {
       if (el[id] !== undefined) $('layer-' + id).value = el[id];
     }
     $('group-angle-label').hidden = !grouped;
@@ -213,8 +212,10 @@ export function attachSurface(
       $('layer-family').replaceChildren(...fonts.map(f => new Option(f, f)));
       $('layer-family').value = el.family;
       ribbon.querySelector('[data-field="family"]').replaceChildren(...fonts.map(f => new Option(f, f)));
-      $('layer-lineHeight').value = el.lineHeight ?? 1.16;
-      syncFormat(el);
+      for (const field of ribbonFields) {
+        const key = field.dataset.field;
+        field.value = key === 'lineHeight' ? (el.lineHeight ?? 1.16) : el[key];
+      }
       syncExtraFormat();
     }
     for (const [id, delta] of [['layer-back',-1],['layer-front',1]]) {
@@ -228,16 +229,18 @@ export function attachSurface(
     markMixed(targets);
   }
   function markMixed(targets) {
-    for (const field of $('selection-pane').querySelectorAll('input,select')) {
-      const key = field.id.replace(/^(layer-|object-)/,'');
+    const sideFields = $('selection-pane').querySelectorAll('input,select');
+    for (const field of [...sideFields, ...(ribbon.disabled ? [] : ribbonFields)]) {
+      const key = field.dataset.field || field.id.replace(/^(layer-|object-)/,'');
       if (['x','y','w','h','group-angle','rotation'].includes(key)) continue;
       const value = item => {
+        if (key === 'lineHeight') return item.lineHeight ?? 1.16;
         if (key === 'filled') return !!item.fill;
         if (key === 'image-cover') return !!item.cover;
         return item[key] ?? effects[key] ?? adjustments[key]?.[0];
       };
       const mixed = targets.some(item => value(item) !== value(targets[0]));
-      field.title = mixed ? 'Multiple values' : '';
+      field.title = mixed ? 'Multiple values' : (field.getAttribute('aria-label') || '');
       if (field.type === 'checkbox') field.indeterminate = mixed;
       if (field.type === 'number') field.placeholder = mixed ? 'Mixed' : '';
       if (mixed && (field.type === 'number' || field.tagName === 'SELECT')) field.value = '';
@@ -249,11 +252,6 @@ export function attachSurface(
         btn.setAttribute('aria-pressed', on && on<targets.length ? 'mixed' : String(on===targets.length));
       }
       for (const btn of alignButtons) btn.setAttribute('aria-pressed',String(targets.every(el=>el.align===btn.dataset.align)));
-      for (const field of ribbonFields) {
-        const source=$('layer-'+field.dataset.field);
-        field.value=source.value; field.title=source.title;
-        if (field.type==='number') field.placeholder=source.placeholder;
-      }
     }
   }
   function chooseObjects(chosen) {
@@ -366,7 +364,8 @@ export function attachSurface(
     layer.classList.add('editing');
     previewGesture();
     editorFrame.hidden = editor.hidden = false;
-    clipboard.open();
+    showInspector(true);
+    clipboard.reset();
     editor.lang = obj()?.lang || current().lang;
     editor.dir = languages.find(l => l.id === editor.lang)?.dir || 'ltr';
     drawHits();
@@ -813,14 +812,6 @@ export function attachSurface(
       edited();
     };
   }
-  for (const field of ribbonFields) {
-    const event = field.type === 'color' ? 'input' : 'change';
-    field.addEventListener(event, () => {
-      const side = $('layer-' + field.dataset.field);
-      side.value = field.value;
-      side.dispatchEvent(new Event(event));
-    });
-  }
   moreFormat.onclick = () => showExtraFormat(extraFormat.hidden);
   $('slide-settings').onclick = () => {
     select(null);
@@ -832,8 +823,9 @@ export function attachSurface(
     showInspector(false);
     (layer.querySelector('.active') || $('slide-settings')).focus({preventScroll: true});
   };
-  for (const id of ['x', 'y', 'w', 'h', 'size', 'lineHeight', 'color', 'align', 'lang', 'family']) {
-    const field = $('layer-' + id);
+  const objectFields = ['x', 'y', 'w', 'h', 'color', 'lang', 'family'].map(id => $('layer-' + id));
+  for (const field of [...objectFields, ...ribbonFields]) {
+    const id = field.dataset.field || field.id.slice('layer-'.length);
     field.addEventListener(id === 'color' ? 'input' : 'change', () => {
       if (!obj()) return;
       const numeric = field.type === 'number';

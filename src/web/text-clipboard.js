@@ -1,6 +1,6 @@
 import {nativeApp, nativeCall} from './save.js';
 
-export function attachTextClipboard(editor, toolbar, leaveEditor) {
+export function attachTextClipboard(editor, toolbar, enterEditor, leaveEditor) {
   const textarea = editor.tagName === 'TEXTAREA';
   const notice = toolbar.querySelector('[role=status]');
   let saved = null, session = 0, pending = false;
@@ -83,7 +83,9 @@ export function attachTextClipboard(editor, toolbar, leaveEditor) {
     const action = e.target.closest('button')?.dataset.clip;
     if (!action || pending || toolbar.hidden) return;
     notice.textContent = '';
-    if (action === 'select') {
+    const fromObject = editor.hidden;
+    if (fromObject) enterEditor();
+    if (action === 'select' || (fromObject && action !== 'paste')) {
       editor.focus({preventScroll:true});
       if (textarea) editor.select();
       else {
@@ -92,7 +94,7 @@ export function attachTextClipboard(editor, toolbar, leaveEditor) {
         restore(range);
       }
       remember();
-      return;
+      if (action === 'select') return;
     }
     const before = value(), activeSession = session;
     const range = document.activeElement === editor ? selection() || saved : saved;
@@ -133,8 +135,7 @@ export function attachTextClipboard(editor, toolbar, leaveEditor) {
     }
   };
   return {
-    open() {session++; pending = false; saved = null; notice.textContent = ''; toolbar.hidden = false;},
-    close() {session++; pending = false; saved = null; toolbar.hidden = true;},
+    reset() {session++; pending = false; saved = null; notice.textContent = '';},
     remember
   };
 }
