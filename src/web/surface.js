@@ -24,6 +24,7 @@ function position(el, b, page) {
 export function attachSurface(
     {isAndroid, current, edited, previewGesture, render, dialog, readFile, status, sync, customNames, slides, changed}) {
   let selected = null, inline = null, drag = null, copiedStyle = null, frame = 0;
+  let lastTextTap = null;
   let collageEditor = null;
   let offsets = null, beforeInput = null, formatting = false;
   function readOffsets() {
@@ -91,8 +92,7 @@ export function attachSurface(
     collageEditor = null;
     editor.close();
     $('layer-delete').disabled = false;
-    $('layer-delete').lastChild.textContent = 'Delete object';
-    $('layer-delete').title = 'Delete selected object (Delete or Backspace)';
+    setDeleteLabel('Delete object');
   }
   const layer = $('hit-layer'), editor = $('inline-text');
   const editorFrame = $('inline-frame');
@@ -215,6 +215,12 @@ export function attachSurface(
     $('inspector').hidden = !open;
     $('slide-settings').setAttribute('aria-expanded', String(open));
   }
+  function setDeleteLabel(label) {
+    const button = $('layer-delete');
+    button.lastChild.textContent = isAndroid ? 'Delete' : label;
+    button.setAttribute('aria-label', label);
+    button.title = label + ' (Delete or Backspace)';
+  }
   function inspector() {
     const el = obj(), targets = items(), grouped = multi.length > 1;
     const isText = !!el && targets.every(item => item.type === 'text');
@@ -223,8 +229,7 @@ export function attachSurface(
     remove.dataset.selected = String(!!el);
     if (!collageEditor) remove.disabled = !el;
     if (!collageEditor) {
-      remove.lastChild.textContent = grouped ? 'Delete ' + multi.length + ' objects' : el?.cellId ? 'Delete photo' : 'Delete object';
-      remove.title = remove.lastChild.textContent + ' (Delete or Backspace)';
+      setDeleteLabel(grouped ? 'Delete ' + multi.length + ' objects' : el?.cellId ? 'Delete photo' : 'Delete object');
     }
     textActions.hidden = !isText;
     for (const button of clipboardButtons) button.hidden = grouped;
@@ -233,6 +238,7 @@ export function attachSurface(
     $('selection-pane').hidden = !el || !!collageEditor;
     $('style-pane').hidden = !!el;
     $('inspector-title').textContent = grouped ? multi.length + ' objects selected' : el ? label(el) : 'Slide settings';
+    $('inspector').classList.toggle('compact-text-panel', isAndroid && isText && !grouped);
     if (!el) return;
     for (const [key, [defaultValue, unit]] of Object.entries(adjustments)) {
       const range = $('layer-' + key);
@@ -317,6 +323,7 @@ export function attachSurface(
     if (chosen.length) showInspector(true);
   }
   function select(key, chosen = key === null ? [] : [key]) {
+    lastTextTap = null;
     endCollage();
     setPlacement(false);
     endEdit();
@@ -332,6 +339,7 @@ export function attachSurface(
     drawHits();
   }
   function reset() {
+    lastTextTap = null;
     groupGestures.reset(); multi=[]; flowPreview.clear(); frameBox.hidden=true;
     endCollage();
     setPlacement(false);
@@ -548,7 +556,8 @@ export function attachSurface(
     e.preventDefault();
     const corner = e.target.dataset.corner, edge = e.target.classList.contains('move-edge');
     const key = editableKey(decode(hit));
-    if (!corner && !edge && current().elements[key]?.type === 'text') {
+    const textInterior = !corner && !edge && current().elements[key]?.type === 'text';
+    if (textInterior && !isAndroid) {
       startText(key,e,layer.getBoundingClientRect());
       const selection = window.getSelection(), anchor = selection.anchorNode, offset = selection.anchorOffset;
       if (e.pointerType === 'mouse' && anchor) {
@@ -564,9 +573,11 @@ export function attachSurface(
       }
       return;
     }
+    const secondTap = textInterior && lastTextTap?.object === current().elements[key] &&
+        performance.now() - lastTextTap.time <= 400 && Math.hypot(e.clientX-lastTextTap.x, e.clientY-lastTextTap.y) <= 24;
     select(key);
     layer.focus({preventScroll: true});
-    drag = {key, corner, edge, original: {...obj()}, slide: current(), rect: layer.getBoundingClientRect(), page, id: e.pointerId,
+    drag = {key, corner, edge, secondTap, original: {...obj()}, slide: current(), rect: layer.getBoundingClientRect(), page, id: e.pointerId,
             x: e.clientX, y: e.clientY, moved: false};
     layer.setPointerCapture(e.pointerId);
   };
@@ -617,7 +628,10 @@ export function attachSurface(
       if (canceled) render(); else edited();
     } else if (!canceled && !d.corner) {
       showInspector(true);
-      if (!d.edge && obj()?.type === 'text') startText(d.key, e, d.rect);
+      if (!d.edge && obj()?.type === 'text') {
+        if (d.secondTap) startText(d.key, e, d.rect);
+        else lastTextTap = {object:obj(), time:performance.now(), x:e.clientX, y:e.clientY};
+      }
       if (obj()?.type === 'collage') openCollage(obj());
     }
   }
@@ -747,8 +761,7 @@ export function attachSurface(
     }, selectionChanged: canDelete => {
       const button = $('layer-delete');
       button.disabled = !canDelete;
-      button.lastChild.textContent = 'Delete photo';
-      button.title = 'Delete selected photo (Delete or Backspace)';
+      setDeleteLabel('Delete photo');
     }, save: (model, field, previewOnly = false) => {
       if (slide !== current() || !slide.elements.includes(existing)) return;
       updateCollageLayers(slide, existing, model);

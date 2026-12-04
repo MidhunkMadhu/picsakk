@@ -933,16 +933,27 @@ main:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
 .android-editor .stage {display:flex;flex-direction:column}
 .android-editor .stage > .mat {order:-2}
 .android-editor .android-slide-actions {order:-1}
-.android-editor #text-ribbon {width:100%;min-width:0;flex-wrap:wrap}
-.android-editor #text-ribbon select {width:min(8rem,100%)}
-.android-editor .stage-foot {order:1}
+.android-editor .format-row {padding:2px 4px}
+.android-editor #text-ribbon {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;width:100%;min-width:0;padding:0}
+.android-editor #text-ribbon .type-toggles {grid-column:span 3;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.android-editor #text-ribbon [aria-label="Alignment"] {grid-column:span 4}
+.android-editor #text-ribbon select,.android-editor #text-ribbon .ribbon-spacing {grid-column:span 3}
+.android-editor #text-ribbon :is(select,input[type=number],.ribbon-color) {width:100%;min-width:0}
+.android-editor #text-ribbon button {min-width:0;padding-inline:1px}
+.android-editor .stage-foot {order:-3}
 .android-editor .stage-head,.android-editor .insert-bar,.android-editor .history-tools,
-.android-editor .stage-foot :is(.nav,.tools),.android-editor .canvas-hint {display:none}
+.android-editor .stage-foot .tools,.android-editor .canvas-hint {display:none}
 .android-editor .mat {padding:8px}
-.android-editor #board {max-width:min(100%,calc(max(44px,100cqh - 100px - var(--format-height, 48px)) * var(--ratio,1)))}
+.android-editor #board {max-width:min(100%,calc(max(44px,100cqh - 222px - var(--format-height, 72px)) * var(--ratio,1)))}
 .android-slide-actions {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px}
 .android-editor .stage-foot {justify-content:center;height:auto;min-height:0;padding:2px 6px}
-.android-editor #preview-count {margin:0}
+.android-editor .nav button {min-width:44px;min-height:40px}
+.android-editor .compact-text-panel {position:relative}
+.android-editor .compact-text-panel .section-head {position:absolute;inset:4px 4px auto auto;min-height:0;padding:0;border:0}
+.android-editor .compact-text-panel h2 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.android-editor .compact-text-panel #close-settings {width:40px;height:44px;min-height:0}
+.android-editor .compact-text-panel #selection-pane {padding:4px}
+.android-editor .compact-text-panel #text-actions {margin-inline-end:44px}
 .android-editor .inspector .controls {max-height:none;overflow:visible}
 .android-editor #status {flex:none;margin-top:3px}
 .android-editor #status:empty {display:none}

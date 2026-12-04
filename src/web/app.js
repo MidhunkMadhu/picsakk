@@ -217,6 +217,48 @@ toggleSlides.onclick = () => showThumbnails(slideRail.hidden);
 compactViewport.addEventListener('change', () => showThumbnails(!compactViewport.matches));
 showThumbnails(!compactViewport.matches);
 
+function deleteSlide(slide) {
+  const target = project.slides.indexOf(slide);
+  if (target < 0 || project.slides.length < 2) return;
+  project.slides.splice(target, 1);
+  changed();
+  selectSlide(target < index ? index - 1 : Math.min(index, project.slides.length - 1));
+}
+function slideActions(slide) {
+  const at = project.slides.indexOf(slide);
+  if (at < 0 || $('dialog').open) return;
+  dialog('Slide ' + (at + 1), '<button id="delete-thumbnail">Delete slide</button>');
+  const remove = $('delete-thumbnail');
+  remove.disabled = project.slides.length === 1;
+  remove.onclick = () => {
+    $('dialog').close();
+    deleteSlide(slide);
+    if (!slideRail.hidden) $('slides').children[index]?.focus({preventScroll:true});
+  };
+}
+const thumbnails = $('slides');
+let thumbnailHold = null;
+function cancelThumbnailHold() {
+  clearTimeout(thumbnailHold?.timer);
+  thumbnailHold = null;
+}
+thumbnails.addEventListener('pointerdown', e => {
+  cancelThumbnailHold();
+  const thumb = e.target.closest('.thumb');
+  if (!thumb || e.pointerType === 'mouse' || !e.isPrimary || e.button !== 0) return;
+  const slide = project.slides[[...thumbnails.children].indexOf(thumb)];
+  thumbnailHold = {x:e.clientX, y:e.clientY, id:e.pointerId, timer:setTimeout(() => {
+    cancelThumbnailHold();
+    if (thumb.isConnected) slideActions(slide);
+  }, 550)};
+});
+thumbnails.addEventListener('pointermove', e => {
+  if (thumbnailHold?.id === e.pointerId &&
+      Math.hypot(e.clientX-thumbnailHold.x, e.clientY-thumbnailHold.y) > 10) cancelThumbnailHold();
+});
+for (const event of ['pointerup','pointercancel','lostpointercapture','scroll'])
+  thumbnails.addEventListener(event, cancelThumbnailHold);
+
 function rail() {
   $('slides').replaceChildren(...project.slides.map((slide, i) => {
     const b = document.createElement('button');
@@ -225,15 +267,22 @@ function rail() {
     const caption = slide.title || slide.text || slide.elements.find(el => el.type === 'text')?.text || '';
     b.setAttribute('aria-label', 'Slide ' + (i + 1) + (caption ? ' ' + caption.slice(0, 70) : ''));
     b.setAttribute('aria-current', String(i === index));
-    b.title = 'Select slide. Alt + arrow keys to reorder.';
+    b.title = 'Select slide. Right-click or long-press for slide actions. Alt + arrow keys to reorder.';
+    b.setAttribute('aria-haspopup', 'dialog');
     const n = document.createElement('span');
     n.textContent = pad(i + 1);
     const c = document.createElement('canvas');
     setPreviewSize(c, slide, 216);
 
     b.append(n, c);
-    b.onclick = () => selectSlide(i);
+    b.onclick = () => { if (!$('dialog').open) selectSlide(i); };
+    b.oncontextmenu = e => {
+      e.preventDefault();
+      cancelThumbnailHold();
+      slideActions(slide);
+    };
     b.ondragstart = e => {
+      if (thumbnailHold || $('dialog').open) {e.preventDefault(); return;}
       dragIndex = i;
       e.dataTransfer.setData('text/plain', String(i));
     };
@@ -247,6 +296,11 @@ function rail() {
       dragIndex = -1;
     };
     b.onkeydown = e => {
+      if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+        e.preventDefault();
+        slideActions(slide);
+        return;
+      }
       if (e.altKey && ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].includes(e.key)) {
         e.preventDefault();
         moveSlide(i, i + (['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 1));
@@ -280,7 +334,7 @@ async function render(all = false) {
                   .filter(Boolean)
                   .join('. ') ||
               (slide.elements.some(el => el.type === 'collage') ? 'Photo collage' : 'Blank slide'));
-      const overflow = !fits(slide);
+      const overflow = nativeApp !== 'Android' && !fits(slide);
       $('preview-count').textContent =
           overflow ? 'Text overflows · use Fit text' : 'Slide ' + (i + 1) + ' of ' + slides.length;
       $('preview-count').style.color = overflow ? '#993e24' : '';
@@ -331,11 +385,7 @@ $('add').onclick = () =>
     insert({...current(), startPercent: undefined, text: '', title: '', image: '', elements: [], style: {...current().style}});
 $('duplicate').onclick = () => insert(structuredClone(current()));
 $('delete').onclick = () => {
-  if (project.slides.length > 1 && confirm('Delete this slide?')) {
-    project.slides.splice(index, 1);
-    changed();
-    selectSlide(Math.min(index, project.slides.length - 1));
-  }
+  if (project.slides.length > 1 && confirm('Delete this slide?')) deleteSlide(current());
 };
 $('apply').onclick = () => {
   if (!confirm('Apply this slide’s appearance to every slide?')) return;
@@ -597,18 +647,19 @@ function attachAndroidSlideTools() {
   more.textContent = 'Options';
   more.setAttribute('aria-haspopup', 'dialog');
   more.setAttribute('aria-controls', 'dialog');
+  $('slide-settings').textContent = 'Settings';
   row.append($('insert-text'), $('slide-settings'), more, $('layer-delete'));
   const formatRow = stage.querySelector('.format-row');
   stage.querySelector('.mat').after(row, formatRow, $('extra-format'));
   new ResizeObserver(() => {
     stage.style.setProperty('--format-height',formatRow.offsetHeight + 'px');
   }).observe(formatRow);
-  stage.querySelector('.stage-foot').append($('preview-count'));
+  stage.prepend(stage.querySelector('.stage-foot'));
 
   more.onclick = () => {
     dialog('Options', '<div class="android-option-list"></div>');
     const list = $('dialog-body').firstElementChild;
-    const commands = stage.querySelectorAll('.stage-head button, .insert-bar button, .history-tools button, .stage-foot button');
+    const commands = stage.querySelectorAll('.stage-head button, .insert-bar button, .history-tools button, .stage-foot .tools button');
     for (const command of [...commands, $('add')]) {
       if (command.hidden || getComputedStyle(command).display === 'none') continue;
       const button = document.createElement('button');
