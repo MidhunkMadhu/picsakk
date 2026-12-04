@@ -10,7 +10,7 @@ function language(id, name, nativeName, fonts, dir = 'ltr') {
 
 export const languages = [
   language('ml', 'Malayalam', 'മലയാളം', [
-    'Gayathri', 'Manjari', 'Meera', 'Malini', 'Keraleeyam', 'Nupuram Black Oblique',
+    'Gayathri', 'Manjari', 'Meera', 'Malini', 'Keraleeyam', 'Nupuram Black Oblique', 'Nupuram ExtraBold', 'Nupuram Condensed',
     'Raghu Malayalam Sans', 'Noto Sans Malayalam', 'Noto Serif Malayalam', 'Baloo Chettan 2',
   ]),
   language('en', 'English', 'English', ['Lato', 'Noto Sans', 'Noto Serif', 'Inconsolata', 'Baloo 2']),
@@ -56,14 +56,13 @@ export const fontFiles = Object.fromEntries([...families].map(family => [
   family, './fonts/' + family.replaceAll(' ', '') + '.woff2',
 ]));
 
-// Noto's script-specific fonts, Inconsolata and Guru Gomke ship separate
-// weights. Baloo's variable file covers the full regular-to-extrabold range.
+// Baloo's variable file covers the full regular-to-extrabold range.
 function faces(family) {
   const path = fontFiles[family];
   if (family.startsWith('Baloo')) return [[path, '400 800']];
   const result = [[path, '400']];
   if ((family.startsWith('Noto ') && family !== 'Noto Serif Oriya') ||
-      family === 'Guru Gomke' || family === 'Inconsolata') {
+      family === 'Guru Gomke' || family === 'Inconsolata' || family === 'Nupuram Condensed') {
     result.push([path.replace('.woff2', '-Bold.woff2'), '700']);
   }
   return result;

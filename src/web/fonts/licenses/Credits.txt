@@ -142,7 +142,7 @@ Copyright 2017 Google Inc. All Rights Reserved.
 Noto Serif Telugu — Version 2.001; ttfautohint (v1.8.3) -l 8 -r 50 -G 200 -x 14 -D telu -f none -a qsq -X ""
 Copyright 2019 Google LLC. All Rights Reserved.
 
-Nupuram Black Oblique — Version 1.000
+Nupuram Black Oblique, ExtraBold, Condensed and Condensed Bold — Version 1.000
 Copyright 2024 The Nupuram Project Authors (https://gitlab.com/smc/fonts/nupuram)
 
 Raghu Malayalam Sans — Version 2.2.0+20221109

@@ -441,20 +441,32 @@ async function saveProject(choose = false) {
     await writer?.end?.();
   }
 }
-const sizeFields = '<label>Slide format<select id="size-preset"><option value="2160x2160">Square · 1:1</option><option value="2160x2700">Portrait · 4:5</option><option value="1080x1920">Story · 9:16</option><option value="1920x1080">Landscape · 16:9</option><option value="">Custom</option></select></label><div class="pair"><label>Width (px)<input type="number" id="page-width" required min="64" max="4096"></label><label>Height (px)<input type="number" id="page-height" required min="64" max="4096"></label></div>';
+const sizeFields = `
+  <label>Slide format<select id="size-preset">
+    <option value="2160x2160">Square · 1:1</option>
+    <option value="2160x2700">Portrait · 4:5</option>
+    <option value="1080x1920">Reels, Stories, Status &amp; Shorts · 9:16</option>
+    <option value="1920x1080">Landscape · 16:9</option>
+    <option value="">Custom</option>
+  </select></label>
+  <p id="vertical-format-help" hidden>1080 × 1920 px for Instagram and Facebook Reels or Stories, WhatsApp Status, and YouTube Shorts.</p>
+  <div class="pair"><label>Width (px)<input type="number" id="page-width" required min="64" max="4096"></label><label>Height (px)<input type="number" id="page-height" required min="64" max="4096"></label></div>`;
 function sizeControls(width, height) {
   const w = $('page-width'), h = $('page-height'), preset = $('size-preset');
   w.value = width;
   h.value = height;
+  const showFormatHelp = () => { $('vertical-format-help').hidden = preset.value !== '1080x1920'; };
   const match = () => {
     const value = w.value + 'x' + h.value;
     preset.value = [...preset.options].some(o => o.value === value) ? value : '';
+    showFormatHelp();
   };
   w.oninput = h.oninput = match;
   match();
   preset.onchange = () => {
     if (preset.value) [w.value, h.value] = preset.value.split('x');
     else w.focus();
+    showFormatHelp();
   };
   return () => w.reportValidity() && h.reportValidity() ? [+w.value, +h.value] : null;
 }

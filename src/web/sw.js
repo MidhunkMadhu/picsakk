@@ -1,4 +1,4 @@
-const cacheName = "picsakk-4a794658b9da178fc984";
+const cacheName = "picsakk-bc361a5de7ad58b153eb";
 const assets = [
   "./app.js",
   "./background-editor.js",
@@ -82,6 +82,9 @@ const assets = [
   "./fonts/NotoSerifTelugu-Bold.woff2",
   "./fonts/NotoSerifTelugu.woff2",
   "./fonts/NupuramBlackOblique.woff2",
+  "./fonts/NupuramCondensed-Bold.woff2",
+  "./fonts/NupuramCondensed.woff2",
+  "./fonts/NupuramExtraBold.woff2",
   "./fonts/RaghuMalayalamSans.woff2",
   "./fonts/SakalBharati.woff2",
   "./fonts/licenses/Baloo2-OFL.txt",
@@ -89,6 +92,7 @@ const assets = [
   "./fonts/licenses/GuruGomke-OFL.txt",
   "./fonts/licenses/Inconsolata-OFL.txt",
   "./fonts/licenses/Noto.txt",
+  "./fonts/licenses/Nupuram-OFL.txt",
   "./fonts/licenses/OFL.txt",
   "./fonts/licenses/SakalBharati-OFL.txt",
   "./icons/icon-192.png",
