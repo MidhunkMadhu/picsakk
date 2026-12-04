@@ -711,7 +711,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 } else
   offlineMessage = 'Use the HTTPS web version to install from a browser.';
 surface = attachSurface({
-  centerNewText: nativeApp === 'Android',
+  isAndroid: nativeApp === 'Android',
   current,
   previewGesture,
   edited,

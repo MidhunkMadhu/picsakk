@@ -838,6 +838,15 @@ body.expanded-editor #board {max-width:min(100%, calc(76dvh * var(--ratio, 1)))}
 .hit.text-hit .resize-grip.se {right:0;bottom:0;transform:translate(50%,50%)}
 #inline-frame {position:absolute;overflow:hidden;z-index:5}
 #inline-text {inset:0;width:100%;height:100%}
+.android-editor #inline-frame {
+  position:static;display:flex;align-items:flex-start;gap:6px;padding:8px;
+}
+.android-editor #inline-text {
+  position:static;flex:1;min-width:0;height:4.5em;padding:6px 8px;
+  appearance:none;border:1px solid #5363e8;border-radius:4px;
+  color-scheme:light;color:#20232b;-webkit-text-fill-color:currentColor;caret-color:currentColor;
+  background:white;font:16px/1.4 system-ui,sans-serif;
+}
 #collage-overlay {position:absolute;overflow:hidden;z-index:5}
 #collage-hits {position:absolute;inset:0}
 #collage-toolbar {display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);background:#f6f7fb}

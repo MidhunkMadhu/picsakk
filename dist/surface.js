@@ -20,7 +20,7 @@ function position(el, b, page) {
   });
 }
 export function attachSurface(
-    {centerNewText, current, edited, previewGesture, render, dialog, readFile, tab, status, sync, customNames, slides, changed}) {
+    {isAndroid, current, edited, previewGesture, render, dialog, readFile, tab, status, sync, customNames, slides, changed}) {
   let selected = null, inline = null, drag = null, copiedStyle = null, frame = 0;
   let collageEditor = null;
   function endCollage() {
@@ -33,6 +33,18 @@ export function attachSurface(
     $('layer-delete').title = 'Delete selected object (Delete or Backspace)';
   }
   const layer = $('hit-layer'), editor = $('inline-text');
+  const editorFrame = $('inline-frame');
+  if (isAndroid) {
+    // Keep the focused WebView input outside the scaled and clipped slide.
+    layer.closest('.mat').after(editorFrame);
+    editor.setAttribute('aria-label', 'Edit selected text');
+    const done = document.createElement('button');
+    done.type = 'button';
+    done.textContent = 'Done';
+    done.onpointerdown = e => e.preventDefault();
+    done.onclick = () => editor.blur();
+    editorFrame.append(done);
+  }
   const ribbon = $('text-ribbon');
   const toggles = document.querySelectorAll('[data-toggle]');
   const alignButtons = ribbon.querySelectorAll('[data-align]');
@@ -72,7 +84,7 @@ export function attachSurface(
   function endEdit() {
     if (inline === null) return;
     inline = null;
-    $('inline-frame').hidden = editor.hidden = true;
+    editorFrame.hidden = editor.hidden = true;
     layer.classList.remove('editing');
     previewGesture();
   }
@@ -323,11 +335,11 @@ export function attachSurface(
       }
     }
     for (const node of existing.values()) node.remove();
-    if (inline !== null) {
+    if (inline !== null && !isAndroid) {
       const b = all.find(b => b.key === inline);
       if (!b) return;
       const el = s.elements[inline], scale = layer.clientWidth / page.w;
-      position($('inline-frame'), b, page);
+      position(editorFrame, b, page);
       const zoom = el.zoom ?? 1;
       editor.style.transformOrigin = (el.panX ?? .5) * 100 + '% ' + (el.panY ?? .5) * 100 + '%';
       editor.style.transform = 'scale(' + zoom + ')';
@@ -344,19 +356,19 @@ export function attachSurface(
         caretColor: el.color,
         padding: ((el.padding || 0) + (el.borderWidth || 0) / 2) * scale + 'px'
       });
-      editor.dir = languages.find(l => l.id === el.lang)?.dir || 'ltr';
     }
   }
   function startText(key) {
     if (selected !== key || multi.length) select(key);
     inline = key;
     editor.value = obj().text;
-    layer.classList.add('editing');
+    layer.classList.toggle('editing', !isAndroid);
     previewGesture();
-    $('inline-frame').hidden = editor.hidden = false;
+    editorFrame.hidden = editor.hidden = false;
     editor.lang = obj()?.lang || current().lang;
+    editor.dir = languages.find(l => l.id === editor.lang)?.dir || 'ltr';
     drawHits();
-    editor.focus({preventScroll: true});
+    editor.focus({preventScroll: !isAndroid});
     editor.setSelectionRange(editor.value.length, editor.value.length);
   }
   editor.oninput = () => {
@@ -542,7 +554,7 @@ export function attachSurface(
   }
   function setPlacement(on) {
     layer.classList.toggle('placing-text', on);
-    if (!centerNewText) $('insert-text').setAttribute('aria-pressed', String(on));
+    if (!isAndroid) $('insert-text').setAttribute('aria-pressed', String(on));
     $('placement-hint').hidden = !on;
   }
   const addText = $('insert-text');
@@ -556,7 +568,7 @@ export function attachSurface(
       addText.focus();
       return;
     }
-    if (centerNewText) { insertTextAt(); return; }
+    if (isAndroid) { insertTextAt(); return; }
     select(null);
     setPlacement(true);
     layer.focus({preventScroll: true});
@@ -950,5 +962,5 @@ export function attachSurface(
     search.focus();
   };
   new ResizeObserver(drawHits).observe(layer);
-  return {reset, drawHits, inspector, get editingText() { return inline; }};
+  return {reset, drawHits, inspector, get editingText() { return isAndroid ? null : inline; }};
 }
