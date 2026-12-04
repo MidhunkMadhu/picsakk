@@ -15,6 +15,7 @@ export const styleDefaults = {
   foreground: '#202421',
   background: '#ffffff',
   background_preset: '',
+  backgroundImage: '',
   backgroundOpacity: 100,
   backgroundBlur: 0,
   photoOpacity: 100,
@@ -171,7 +172,13 @@ export function openProject(data, customFamilies = []) {
          }))
       if (allowed.includes(raw[key])) style[key] = raw[key];
     style.autoTypography = raw.autoTypography === true;
-    style.background_preset = findBackground(raw.background_preset)?.id || '';
+    if (raw.backgroundImage) {
+      if (typeof raw.backgroundImage !== 'string' || !/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/.test(raw.backgroundImage))
+        throw Error('A slide contains an unsupported background picture.');
+      style.backgroundImage = raw.backgroundImage;
+    } else {
+      style.background_preset = findBackground(raw.background_preset)?.id || '';
+    }
     style.signature = typeof raw.signature === 'string' ? raw.signature : '';
     style.family =
         raw.family && (Object.hasOwn(fontFiles, raw.family) || customFamilies.includes(raw.family)) ?

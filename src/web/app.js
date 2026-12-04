@@ -62,7 +62,7 @@ function sizePreview() {
   setPreviewSize($('canvas'), current(), previewEdges.get(previewQuality));
 }
 const customNames = [], styleFields = [
-  'background', 'foreground', 'accent', 'art', 'align', 'vertical', 'margin', 'line_height', 'paragraph_gap',
+  'foreground', 'accent', 'art', 'align', 'vertical', 'margin', 'line_height', 'paragraph_gap',
   'bold', 'signature', 'numbers', 'image_mode', 'image_opacity', 'backgroundOpacity', 'backgroundBlur',
   'photoOpacity', 'photoBlur'
 ];
@@ -382,7 +382,6 @@ for (const id of styleFields) {
       return;
     }
     if (el.dataset.unit) $(id + '-value').value = el.value + ' ' + el.dataset.unit;
-    if (id === 'background') current().style.background_preset = '';
     current().style[id] = el.type === 'checkbox' ? el.checked :
         ['number', 'range'].includes(el.type)    ? +el.value :
                                                    el.value;
@@ -405,7 +404,7 @@ $('delete').onclick = () => {
 $('apply').onclick = () => {
   if (!confirm('Apply this slide’s appearance to every slide?')) return;
   for (const s of project.slides) {
-    for (const key of [...styleFields, 'background_preset', 'photoZoom', 'photoPanX', 'photoPanY']) s.style[key] = current().style[key];
+    for (const key of [...styleFields, 'background', 'backgroundImage', 'background_preset', 'photoZoom', 'photoPanX', 'photoPanY']) s.style[key] = current().style[key];
   }
   changed();
   render(true);

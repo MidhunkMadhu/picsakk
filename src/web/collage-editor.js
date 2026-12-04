@@ -5,7 +5,7 @@ import {loadImage} from './render.js';
 const $ = id => document.getElementById(id);
 const emptySlot = () => ({src: '', ...normalizeCrop()});
 
-async function readCollagePhoto(file, readFile) {
+export async function readPhotoFile(file, readFile) {
   // Gallery providers can return a JPEG or PNG with an empty or generic MIME type.
   const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const tag = String.fromCharCode(...header);
@@ -365,7 +365,7 @@ export function editCollage({dialog, readFile, page, existing, save, finish, sel
     try {
       const batch = [];
       for (const file of picked) {
-        const src = await readCollagePhoto(file, readFile), img = await loadImage(src);
+        const src = await readPhotoFile(file, readFile), img = await loadImage(src);
         if (!live()) return;
         batch.push({src, img});
       }

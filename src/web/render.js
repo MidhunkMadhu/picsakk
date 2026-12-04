@@ -96,7 +96,8 @@ function prepareFaces(slide) {
 }
 export async function prepare(slide) {
   await prepareFaces(slide);
-  const [base, extra] = await Promise.all([
+  const [background, base, extra] = await Promise.all([
+    loadImage(slide.style.backgroundImage),
     loadImage(slide.image), Promise.all((slide.elements || []).map(async el => {
       if (el.type === 'image') return loadImage(el.src);
       if (el.type === 'collage') {
@@ -117,7 +118,7 @@ export async function prepare(slide) {
       return null;
     }))
   ]);
-  return {base, extra};
+  return {background, base, extra};
 }
 function elementFamilies(el) {
   return families({text:el.text, style:el});
@@ -529,6 +530,19 @@ function art(ctx, style, start, end) {
   }
   ctx.restore();
 }
+export function paintBackground(ctx, page, s, picture) {
+  composite(ctx, s.backgroundOpacity ?? 100, s.backgroundBlur || 0, (back) => {
+    if (picture) {
+      drawPhoto(back, {x:0, y:0, w:page.w, h:page.h}, picture, {}, true);
+      return;
+    }
+    back.save();
+    back.scale(page.w / 1080, page.h / 1080);
+    drawBackground(back, s.background_preset, s.background);
+    back.restore();
+  });
+}
+
 export function paint(canvas, slide, index, total, assets, editingText = null) {
   const img = assets?.base;
   canvas.lang = slide.lang;
@@ -538,12 +552,7 @@ export function paint(canvas, slide, index, total, assets, editingText = null) {
   const page = pageSize(slide);
   ctx.scale(canvas.width / page.w, canvas.height / page.h);
   ctx.clearRect(0, 0, page.w, page.h);
-  composite(ctx, s.backgroundOpacity ?? 100, s.backgroundBlur || 0, (back) => {
-    back.save();
-    back.scale(page.w / 1080, page.h / 1080);
-    drawBackground(back, s.background_preset, s.background);
-    back.restore();
-  });
+  paintBackground(ctx, page, s, assets?.background);
   const photoCrop = {cropRect:slide.photoCrop, zoom:s.photoZoom, panX:s.photoPanX, panY:s.photoPanY};
   if (img && s.image_mode === 'Watermark') {
     composite(ctx, (s.photoOpacity ?? 100) * s.image_opacity, s.photoBlur || 0, (photo) => {
@@ -551,7 +560,7 @@ export function paint(canvas, slide, index, total, assets, editingText = null) {
     });
   }
   if (s.art)
-    composite(ctx, s.backgroundOpacity ?? 100, s.backgroundBlur || 0, (back) => {
+    composite(ctx, assets?.background ? 100 : s.backgroundOpacity ?? 100, assets?.background ? 0 : s.backgroundBlur || 0, (back) => {
       back.save();
       back.scale(page.w / 1080, 1);
       art(back, s, slide.artStart ?? Math.max(g.top + g.total + 26, g.bottom - 435), g.bottom - 12);

@@ -5,7 +5,7 @@ import {attachTextClipboard} from './text-clipboard.js';
 import {createCollage, editCollage} from './collage-editor.js';
 import {collageForEditing, normalizeCrop, updateCollageLayers} from './collage.js';
 import {pageSize} from './dimensions.js';
-import {backgrounds, drawBackground} from './backgrounds.js';
+import {editBackground} from './background-editor.js';
 import {attachBrandLibrary} from './brand.js';
 import {fontFiles, languages} from './font-catalog.js';
 import {displaySize, families, textSpans, boxes, fitElement, loadImage, makeTextEditable, textHeight} from './render.js';
@@ -879,67 +879,18 @@ export function attachSurface(
       status(error.message, true);
     }
   };
-  $('background-tool').onclick = () => {
+  $('settings-background').onclick = $('background-tool').onclick = () => {
     endEdit();
-    dialog(
-        'Slide background',
-        '<label>Collection<select id="bg-collection"></select></label><div id="bg-grid" aria-label="Background presets"></div><div class="pair"><label>Custom solid color<input id="bg-custom" type="color"></label><button id="bg-use-custom">Use custom color</button></div><div class="fx-pair"><label class="fx-control">Opacity <output id="bg-alpha-value"></output><input type="range" id="bg-alpha" min="0" max="100"></label><label class="fx-control">Blur <output id="bg-blur-value"></output><input type="range" id="bg-blur" min="0" max="40"></label></div><div class="pair"><button id="bg-effects">Apply adjustments</button><button id="bg-transparent">Transparent background</button></div><label class="check"><input type="checkbox" id="bg-everywhere">Apply to every slide</label>');
-    const s = current(), picker = $('bg-collection'), grid = $('bg-grid');
-    $('bg-custom').value = s.style.background;
-    const alpha = $('bg-alpha'), blur = $('bg-blur');
-    alpha.value = s.style.backgroundOpacity ?? 100;
-    blur.value = s.style.backgroundBlur || 0;
-    function values() {
-      $('bg-alpha-value').value = alpha.value + ' %';
-      $('bg-blur-value').value = blur.value + ' px';
-    }
-    alpha.oninput = blur.oninput = values;
-    values();
-    picker.replaceChildren(
-        new Option('All backgrounds', ''),
-        ...[...new Set(backgrounds.map(p => p.group))].map(group => new Option(group, group)));
-    function apply(id, color, name) {
-      const all = $('bg-everywhere').checked;
-      for (const row of all ? slides() : [s]) {
-        row.style.background_preset = id;
-        row.style.background = color;
-        row.style.backgroundOpacity = +alpha.value;
-        row.style.backgroundBlur = +blur.value;
-      }
+    const slide = current();
+    editBackground({slide, dialog, readFile, isAndroid, apply(style, all) {
+      if (current() !== slide) return;
+      for (const row of all ? slides() : [slide]) Object.assign(row.style, style);
       sync();
       inspector();
-      $('dialog').close();
       changed();
       render(all);
-      status(name + ' background applied to ' + (all ? 'all slides.' : 'this slide.'));
-    }
-    function refresh() {
-      grid.replaceChildren(...backgrounds.filter(p => !picker.value || p.group === picker.value).map(p => {
-        const button = document.createElement('button'), c = document.createElement('canvas');
-        c.width = 180;
-        c.height = 100;
-        const ctx = c.getContext('2d');
-        ctx.scale(c.width / 1080, c.height / 1080);
-        drawBackground(ctx, p.id, p.color);
-        button.append(c, document.createTextNode(p.name));
-        button.setAttribute(
-            'aria-pressed',
-            String(
-                s.style.background_preset === p.id ||
-                (!s.style.background_preset && p.group === backgrounds[0].group &&
-                 s.style.background.toLowerCase() === p.color.toLowerCase())));
-        button.onclick = () => apply(p.id, p.color, p.name);
-        return button;
-      }));
-    }
-    picker.onchange = refresh;
-    refresh();
-    $('bg-effects').onclick = () => apply(s.style.background_preset, s.style.background, 'Adjusted');
-    $('bg-transparent').onclick = () => {
-      alpha.value = 0;
-      apply(s.style.background_preset, s.style.background, 'Transparent');
-    };
-    $('bg-use-custom').onclick = () => apply('', $('bg-custom').value, 'Custom');
+      status('Background applied to ' + (all ? 'all slides.' : 'this slide.'));
+    }});
   };
   $('layer-filled').onchange = e => {
     for (const el of editItems()) el.fill = e.target.checked ? $('layer-fill').value : '';

@@ -1002,3 +1002,10 @@ dialog:has(#picture-crop) {position:fixed;inset:var(--crop-top,8px) auto auto va
 .crop-window [data-grip=sw]::after {transform:rotate(270deg)}
 .crop-actions {display:flex;gap:8px}
 .crop-actions [data-reset] {margin-inline-end:auto}
+
+#bg-source {display:flex;flex-wrap:wrap;gap:6px 16px;border:0;padding:0;margin:0}
+#bg-source legend {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#bg-source label {display:flex;align-items:center;gap:5px;cursor:pointer}
+#bg-source input {width:auto;margin:0}
+#bg-preview {display:block;max-width:100%;height:auto;margin:auto;border:1px solid var(--line);background:white repeating-conic-gradient(#e4e6ec 0% 25%,transparent 0% 50%) 0 0/14px 14px}
+#bg-presets:not([hidden]) {display:grid;gap:8px}
