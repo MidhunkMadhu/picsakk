@@ -59,7 +59,7 @@ with zipfile.ZipFile(out / "Picsakk-Web.zip", "w", zipfile.ZIP_DEFLATED) as arch
 font_urls = {"./" + p.relative_to(dist).as_posix(): data_url(p, "font/woff2") for p in (dist / "fonts").glob("*.woff2")}
 credits = "\n\n".join(p.read_text() for p in sorted((dist / "fonts/licenses").glob("*.txt")))
 modules = []
-for name in ["collage", "dimensions", "font-catalog", "text-runs", "symbols", "backgrounds","effects", "render", "collage-editor", "project", "save", "draft","brand", "selection", "text-clipboard", "surface", "export-panel", "window-controls", "app"]:
+for name in ["collage", "dimensions", "font-catalog", "text-runs", "symbols", "backgrounds","effects", "render", "crop-editor", "collage-editor", "project", "save", "draft","brand", "selection", "text-clipboard", "surface", "export-panel", "window-controls", "app"]:
     js = (dist / (name + ".js")).read_text()
     js = re.sub(r"import\s*\{([^}]+)\}\s*from\s*'\./([\w-]+)\.js';",
                 lambda m: "const {" + m[1] + "} = module_" + m[2].replace("-", "_") + ";", js)

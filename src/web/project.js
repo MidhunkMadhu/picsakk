@@ -123,7 +123,7 @@ export function normalizeElements(rows, style, lang, customFamilies, warnings, p
       shadowX: clamp(el.shadowX, -540, 540, 6),
       shadowY: clamp(el.shadowY, -540, 540, 6),
       lineHeight: clamp(el.lineHeight, 1, 2.5, 1.16),
-      paragraphGap: clamp(el.paragraphGap, 0, 350, 8)
+      ...(Number.isFinite(el.paragraphGap) ? {paragraphGap: clamp(el.paragraphGap, 0, 350, 8)} : {})
     };
   });
 }
@@ -190,6 +190,7 @@ export function openProject(data, customFamilies = []) {
       title: row.title || '',
       text: row.text,
       image,
+      photoCrop: image ? normalizeCrop({cropRect:row.photoCrop}).cropRect : null,
       style,
       elements: normalizeElements(row.elements, style, lang, customFamilies, warnings, page),
       ...(Number.isFinite(row.artStart) ? {artStart: Math.max(0, Math.min(page.h, row.artStart))} : {})

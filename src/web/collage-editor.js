@@ -1,4 +1,5 @@
 import {arrangeSlots, bounded, collageLayouts, maxGridSide, normalizeCrop, photoRect, collagePhotoFrame, validGrid} from './collage.js';
+import {cropPhoto} from './crop-editor.js';
 import {loadImage} from './render.js';
 
 const $ = id => document.getElementById(id);
@@ -172,8 +173,7 @@ export function editCollage({dialog, readFile, page, existing, save, finish, sel
       <label>Rounded corners<input id="collage-corner" type="range" min="0" max="300"></label>
       <label>Frame color<input id="collage-frameColor" type="color"></label>
       <h3 id="slot-heading"></h3>
-      <label>Zoom<input id="slot-zoom" type="range" min="1" max="8" step=".01"></label>
-      <div class="pair"><label>Horizontal crop<input id="slot-panX" type="range" min="0" max="1" step=".01"></label><label>Vertical crop<input id="slot-panY" type="range" min="0" max="1" step=".01"></label></div>
+      <button id="slot-crop">Crop photo</button>
       <button id="slot-replace">Choose photo…</button>
       <button id="collage-add">Add photo slot</button>
       <input hidden type="file" id="collage-files" multiple accept="image/png,image/jpeg,image/webp,image/gif">`;
@@ -216,11 +216,7 @@ export function editCollage({dialog, readFile, page, existing, save, finish, sel
   function controls() {
     const s = active();
     $('slot-heading').textContent = 'Photo ' + (selected + 1) + ' of ' + model.slots.length;
-    for (const key of ['zoom', 'panX', 'panY']) {
-      const field = $('slot-' + key);
-      field.value = s[key] ?? normalizeCrop()[key];
-      field.disabled = !s.src;
-    }
+    $('slot-crop').disabled = !s.src || busy;
     $('slot-replace').textContent = s.src ? 'Replace photo…' : 'Choose photo…';
     $('collage-layout').textContent = 'Choose layout · ' + (model.gridRows ? model.gridRows + ' × ' + model.gridColumns + ' Grid' : model.layout);
     $('collage-add').hidden = fixed();
@@ -286,6 +282,11 @@ export function editCollage({dialog, readFile, page, existing, save, finish, sel
     if (!image) return null;
     const frame = collagePhotoFrame(model, s), r = photoRect(frame, image, s, true);
     return (x, y) => {
+      if (before.cropRect) {
+        const c=before.cropRect;
+        s.cropRect={...c,x:bounded(c.x-x*model.w/r.w,0,1-c.w,c.x),y:bounded(c.y-y*model.h/r.h,0,1-c.h,c.y)};
+        return;
+      }
       if (r.w > frame.w + .01) s.panX = bounded(before.panX - x * model.w / (r.w - frame.w), 0, 1, .5);
       if (r.h > frame.h + .01) s.panY = bounded(before.panY - y * model.h / (r.h - frame.h), 0, 1, .5);
     };
@@ -345,9 +346,13 @@ export function editCollage({dialog, readFile, page, existing, save, finish, sel
     field.value = model[key];
     field.oninput = () => {model[key] = field.type === 'color' ? field.value : +field.value; paint(); save(model, field);};
   }
-  for (const key of ['zoom','panX','panY']) {
-    $('slot-' + key).oninput = e => {active()[key] = +e.target.value; paint(); save(model, e.target);};
-  }
+  $('slot-crop').onclick=()=>{
+    const slot=active(), src=slot.src;
+    cropPhoto({dialog,src,frame:collagePhotoFrame(model,slot),crop:slot,cover:true,fixed:true,apply:rect=>{
+      if (!live() || slot.src!==src) return;
+      Object.assign(slot,normalizeCrop({cropRect:rect})); save(model); paint();
+    }});
+  };
   $('collage-import').onclick = () => choose(null);
   $('slot-replace').onclick = () => choose(selected);
   files.onchange = async () => {

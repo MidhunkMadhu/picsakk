@@ -1,5 +1,6 @@
 import {characterFields, hasStyledText, editorContent, restoreOffsets, setCharacterStyle, textSegments, updateText} from './text-runs.js';
 import {attachGroupGestures, selectionBounds, transformSelection} from './selection.js';
+import {cropPhoto} from './crop-editor.js';
 import {attachTextClipboard} from './text-clipboard.js';
 import {createCollage, editCollage} from './collage-editor.js';
 import {collageForEditing, normalizeCrop, updateCollageLayers} from './collage.js';
@@ -97,6 +98,7 @@ export function attachSurface(
   const layer = $('hit-layer'), editor = $('inline-text');
   const editorFrame = $('inline-frame');
   const textActions = $('text-actions');
+  const closeInspector = $('close-settings'), inspectorHeader = closeInspector.parentElement;
   const clipboardButtons = textActions.querySelectorAll('[data-clip]');
   const clipboard = attachTextClipboard(editor, textActions, () => startText(editableKey(selected)));
   const ribbon = $('text-ribbon');
@@ -238,7 +240,12 @@ export function attachSurface(
     $('selection-pane').hidden = !el || !!collageEditor;
     $('style-pane').hidden = !!el;
     $('inspector-title').textContent = grouped ? multi.length + ' objects selected' : el ? label(el) : 'Slide settings';
-    $('inspector').classList.toggle('compact-text-panel', isAndroid && isText && !grouped);
+    if (isAndroid) {
+      const compact = isText && !grouped;
+      $('inspector').classList.toggle('compact-text-panel', compact);
+      const parent = compact ? textActions : inspectorHeader;
+      if (closeInspector.parentElement !== parent) parent.append(closeInspector);
+    }
     if (!el) return;
     for (const [key, [defaultValue, unit]] of Object.entries(adjustments)) {
       const range = $('layer-' + key);
@@ -247,9 +254,11 @@ export function attachSurface(
     }
     $('edit-collage').hidden = grouped || el.type !== 'collage';
     $('replace-cell-photo').hidden = grouped || !el.cellId;
+    $('crop-object').hidden = grouped || el.type !== 'image';
+    $('object-zoom-tools').hidden = targets.some(item => item.type === 'image');
     $('image-cover-label').hidden = !targets.every(item => item.type === 'image');
     $('image-cover').checked = !!el.cover;
-    for (const [key, value] of Object.entries(normalizeCrop(el))) $('object-' + key).value = value;
+    for (const key of ['zoom','panX','panY']) $('object-' + key).value = el[key] ?? (key==='zoom' ? 1 : .5);
     $('layer-fit').hidden = !isText;
     $('layer-color-label').hidden = targets.some(item => item.type !== 'sticker');
     for (const id of ['x', 'y', 'w', 'h', 'color']) {
@@ -414,7 +423,7 @@ export function attachSurface(
         textDecoration: el.underline && !editor.querySelector('span') ? 'underline' : 'none',
         textAlign: el.align.toLowerCase(),
         lineHeight: String(el.lineHeight ?? 1.16),
-        color: isAndroid ? 'transparent' : el.color,
+        color: el.color,
         caretColor: el.color,
         padding: ((el.padding || 0) + (el.borderWidth || 0) / 2) * scale + 'px'
       });
@@ -467,6 +476,7 @@ export function attachSurface(
   });
   editor.addEventListener('focus', () => {formatting=false;window.CSS?.highlights?.delete('picsakk-text-selection');});
   editor.onbeforeinput = event => {
+    if (!obj()?.runs?.length) {beforeInput = null; return;}
     const target = event.getTargetRanges?.()[0];
     beforeInput = target ? editorContent(editor,target) : readOffsets();
   };
@@ -479,16 +489,28 @@ export function attachSurface(
     editor.replaceChildren(...nodes);
     if (range) restoreOffsets(editor,range.start,range.end);
   }
-  editor.addEventListener('compositionend',()=>syncEditSpans(readOffsets()));
+  if (!isAndroid) editor.addEventListener('compositionend',()=>syncEditSpans(readOffsets()));
   editor.oninput = e => {
     if (inline === null) return;
-    const el = obj(), range = readOffsets();
-    updateText(el,editorContent(editor).text,beforeInput);
+    const el = obj(), selection = window.getSelection();
+    const range = selection.rangeCount ? selection.getRangeAt(0) : null;
+    const content = editorContent(editor,range);
+    updateText(el,content.text,beforeInput);
     beforeInput = null;
-    if (!e.isComposing) syncEditSpans(range);
-    el.h = Math.max(el.h, Math.min(pageSize(current()).h - el.y, textHeight(el)));
+    offsets = {start:content.start,end:content.end};
+    const page = pageSize(current());
+    if (isAndroid) {
+      // Android's keyboard can keep a composing range between input events.
+      // Leave its text nodes and selection intact, including native line breaks.
+      if (el.h < page.h-el.y && layer.clientWidth && editor.scrollHeight > editor.clientHeight) {
+        el.h = Math.max(el.h,Math.min(page.h-el.y,Math.ceil(editor.scrollHeight * page.w/layer.clientWidth)));
+        position(editorFrame,el,page);
+      }
+    } else {
+      if (!e.isComposing) syncEditSpans(offsets);
+      el.h = Math.max(el.h, Math.min(page.h-el.y,textHeight(el)));
+    }
     $('layer-h').value = el.h;
-    if (isAndroid) previewGesture();
     edited(editor);
   };
   editor.onblur = e => {
@@ -813,6 +835,26 @@ export function attachSurface(
     const field = $('object-' + key);
     field.oninput = () => {for (const el of editItems()) el[key] = +field.value; inspector(); edited(field);};
   }
+  $('crop-object').onclick = () => {
+    const photo=obj(), slide=current();
+    if (photo?.type!=='image' || multi.length) return;
+    const src=photo.src, fixed=!!photo.cellId, page=pageSize(slide);
+    cropPhoto({dialog,src,frame:photo,crop:photo,cover:!!photo.cover,fixed:fixed && !!photo.cover,minSide:fixed ? 0 : 24,
+      apply:(rect,local)=>{
+        if (slide!==current() || !slide.elements.includes(photo) || photo.src!==src) return;
+        if (!fixed) {
+          const rad=(photo.rotation || 0)*Math.PI/180;
+          const dx=local.x+(local.w-photo.w)/2, dy=local.y+(local.h-photo.h)/2;
+          const cx=photo.x+photo.w/2+dx*Math.cos(rad)-dy*Math.sin(rad);
+          const cy=photo.y+photo.h/2+dx*Math.sin(rad)+dy*Math.cos(rad);
+          const scale=Math.min(1,page.w/local.w,page.h/local.h);
+          photo.w=local.w*scale; photo.h=local.h*scale;
+          photo.x=Math.max(0,Math.min(page.w-photo.w,cx-photo.w/2));
+          photo.y=Math.max(0,Math.min(page.h-photo.h,cy-photo.h/2));
+        }
+        Object.assign(photo,normalizeCrop({cropRect:rect})); inspector(); drawHits(); edited();
+      }});
+  };
   $('image-cover').onchange = e => {for (const el of editItems()) el.cover = e.target.checked; inspector(); edited();};
   $('reset-crop').onclick = () => {
     for (const el of editItems()) {
@@ -1124,5 +1166,5 @@ export function attachSurface(
     search.focus();
   };
   new ResizeObserver(drawHits).observe(layer);
-  return {reset, drawHits, inspector, get editingText() { return isAndroid ? null : inline; }};
+  return {reset, drawHits, inspector, get editingText() { return inline; }};
 }

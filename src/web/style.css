@@ -583,7 +583,8 @@ dialog p {
 .insert-bar button {min-height:33px;padding:4px 9px}
 .format-row .history-tools button {min-width:34px;min-height:34px;padding:6px;justify-content:center}
 @media (pointer:coarse) {.format-row .history-tools button {min-width:44px;min-height:44px}}
-.android-editor .format-row .history-tools button {min-width:44px;min-height:44px}
+.android-editor .format-row .history-tools button {min-width:0;min-height:32px;padding:2px 4px;gap:3px;font-size:.75rem}
+.android-editor .history-tools .ico {width:15px;height:15px}
 .history-tools button .ico {width:18px;height:18px;stroke-width:1.8}
 #board {position:relative;width:100%;max-width:max(345px,calc(100dvh - 350px));aspect-ratio:1}
 #board canvas {width:100%;max-width:none}
@@ -848,7 +849,7 @@ body.expanded-editor #board {max-width:min(100%, calc(76dvh * var(--ratio, 1)))}
 #text-actions [role=status] {grid-column:1/-1;font-size:.85rem;color:var(--muted)}
 @media (pointer:coarse) {#text-actions button {min-height:44px}}
 #inline-text {inset:0;width:100%;height:100%}
-/* The canvas paints the letters. This layer supplies Android's keyboard, caret and selection. */
+/* Keep the edited glyphs, selection and caret in the same scrolling text layout. */
 #inline-text {
   position:absolute;inset:0;outline:0;background:transparent;
   white-space:pre-wrap;overflow-wrap:break-word;
@@ -911,7 +912,7 @@ main:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
 
 /* The native Android editor reserves the first screen for the slide. */
 .android-editor {height:100dvh;display:flex;flex-direction:column}
-.android-editor header {flex:none;position:static;flex-wrap:nowrap;gap:6px;min-height:44px;padding:4px 8px}
+.android-editor header {flex:none;position:static;flex-wrap:nowrap;gap:5px;min-height:40px;padding:3px 8px}
 .android-editor .top-actions {width:auto;flex-wrap:nowrap;padding:0}
 .android-editor #project span {display:inline}
 @media (max-width:520px) {
@@ -923,6 +924,8 @@ main:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
 .android-editor .document-head .format {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:none;gap:5px}
 .android-editor .format > .ico,.android-editor #format-size {display:none}
 .android-editor .format button,.android-slide-actions button {min-width:0;min-height:44px;padding:4px;font-size:.84rem;line-height:1.15}
+.android-editor .format button,.android-editor .top-actions button,.android-editor #toggle-slides {min-height:40px}
+.android-editor .top-actions button {min-width:0;gap:4px;padding:4px;white-space:nowrap}
 .android-editor .workspace {
   flex:1;min-height:0;container-type:size;align-content:start;grid-auto-rows:max-content;gap:4px;
   overflow:auto;overscroll-behavior:contain;
@@ -931,29 +934,27 @@ main:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
 .android-editor .workspace:not(.slides-hidden) {grid-template-areas:"slides canvas" "slides properties";grid-template-columns:clamp(54px,13vw,130px) minmax(0,1fr)}
 .android-editor #slides {max-height:calc(100cqh - 80px)}
 .android-editor .stage {display:flex;flex-direction:column}
-.android-editor .stage > .mat {order:-2}
-.android-editor .android-slide-actions {order:-1}
-.android-editor .format-row {padding:2px 4px}
+.android-editor .format-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:2px 4px}
+.android-editor .format-row .history-tools {display:grid;grid-template-rows:repeat(2,minmax(0,1fr));align-self:stretch;align-items:stretch;gap:3px}
 .android-editor #text-ribbon {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;width:100%;min-width:0;padding:0}
 .android-editor #text-ribbon .type-toggles {grid-column:span 3;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
 .android-editor #text-ribbon [aria-label="Alignment"] {grid-column:span 4}
 .android-editor #text-ribbon select,.android-editor #text-ribbon .ribbon-spacing {grid-column:span 3}
 .android-editor #text-ribbon :is(select,input[type=number],.ribbon-color) {width:100%;min-width:0}
 .android-editor #text-ribbon button {min-width:0;padding-inline:1px}
-.android-editor .stage-foot {order:-3}
-.android-editor .stage-head,.android-editor .insert-bar,.android-editor .history-tools,
+.android-editor .stage-head,.android-editor .insert-bar,
 .android-editor .stage-foot .tools,.android-editor .canvas-hint {display:none}
 .android-editor .mat {padding:8px}
-.android-editor #board {max-width:min(100%,calc(max(44px,100cqh - 222px - var(--format-height, 72px)) * var(--ratio,1)))}
+.android-editor #board {max-width:min(100%,calc(max(44px,100cqh - 204px - var(--format-height, 72px)) * var(--ratio,1)))}
 .android-slide-actions {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px}
 .android-editor .stage-foot {justify-content:center;height:auto;min-height:0;padding:2px 6px}
+.android-editor .nav {zoom:.9}
 .android-editor .nav button {min-width:44px;min-height:40px}
-.android-editor .compact-text-panel {position:relative}
-.android-editor .compact-text-panel .section-head {position:absolute;inset:4px 4px auto auto;min-height:0;padding:0;border:0}
-.android-editor .compact-text-panel h2 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.android-editor .compact-text-panel #close-settings {width:40px;height:44px;min-height:0}
+.android-editor .compact-text-panel .section-head {position:absolute;width:1px;height:1px;min-height:0;overflow:hidden;clip-path:inset(50%);padding:0}
 .android-editor .compact-text-panel #selection-pane {padding:4px}
-.android-editor .compact-text-panel #text-actions {margin-inline-end:44px}
+.android-editor #text-actions button {min-height:37.4px}
+.android-editor .compact-text-panel #text-actions {grid-template-columns:repeat(3,minmax(0,1fr)) 40px}
+.android-editor #text-actions #close-settings {grid-column:4;grid-row:1 / span 2;align-self:stretch;width:100%;margin:0;font-size:1.35rem}
 .android-editor .inspector .controls {max-height:none;overflow:visible}
 .android-editor #status {flex:none;margin-top:3px}
 .android-editor #status:empty {display:none}
@@ -962,11 +963,10 @@ main:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
 .android-option-list button[aria-pressed=true] {background:#eef1ff;color:var(--blue)}
 
 .android-editor header {display:grid;grid-template-columns:minmax(0,1fr)}
-.android-editor header .brand {justify-content:center;min-height:30px}
+.android-editor header .brand {justify-content:center;min-height:30px;zoom:.9}
 .android-editor header .top-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;margin:0}
 .android-slide-actions button {overflow-wrap:anywhere;gap:2px}
 .android-slide-actions button .ico {display:none}
-.android-editor #inline-text,.android-editor #inline-text span {-webkit-text-fill-color:transparent}
 #inline-text {user-select:text;-webkit-user-select:text;touch-action:manipulation}
 
 ::highlight(picsakk-text-selection) {background-color:rgba(70,115,220,.32)}
@@ -977,3 +977,28 @@ main:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
   .document-head .slide-commands {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:4px}
   .slide-commands button {min-width:0;padding:4px;line-height:1.15;min-height:44px}
 }
+
+dialog:has(#picture-crop) {position:fixed;inset:var(--crop-top,8px) auto auto var(--crop-left,8px);width:var(--crop-width,94vw);max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);margin:0;padding:12px}
+#picture-crop {display:grid;gap:8px}
+.crop-stage {position:relative;height:min(46dvh,420px);overflow:hidden;background:#272a30;border-radius:4px;touch-action:none;user-select:none;-webkit-user-select:none}
+.crop-original {position:absolute}
+.crop-original img {display:block;width:100%;height:100%;pointer-events:none}
+.crop-window {position:absolute;border:1px solid white;box-shadow:0 0 0 1px #161616,0 0 0 150vmax #12151d99;cursor:grab;touch-action:none}
+.crop-window:active {cursor:grabbing}
+.crop-window [data-grip] {position:absolute;display:grid;place-items:center;min-height:0;width:28px;height:28px;padding:0;border:0;border-radius:0;background:transparent;transform:translate(-50%,-50%);touch-action:none}
+.crop-window [data-grip]::after {content:"";width:13px;height:5px;background:#1a1a1a;box-shadow:0 0 0 1px white}
+.crop-window [data-grip=n],.crop-window [data-grip=s] {left:50%;cursor:ns-resize}
+.crop-window [data-grip=e],.crop-window [data-grip=w] {top:50%;cursor:ew-resize}
+.crop-window :is([data-grip=w],[data-grip=e])::after {width:5px;height:13px}
+.crop-window [data-grip*=w] {left:0}
+.crop-window [data-grip*=e] {left:100%}
+.crop-window [data-grip*=n] {top:0}
+.crop-window [data-grip*=s] {top:100%}
+.crop-window :is([data-grip=nw],[data-grip=se]) {cursor:nwse-resize}
+.crop-window :is([data-grip=ne],[data-grip=sw]) {cursor:nesw-resize}
+.crop-window :is([data-grip=nw],[data-grip=ne],[data-grip=sw],[data-grip=se])::after {width:12px;height:12px;background:transparent;border:solid #161616;border-width:4px 0 0 4px;box-shadow:none;filter:drop-shadow(0 0 1px white)}
+.crop-window [data-grip=ne]::after {transform:rotate(90deg)}
+.crop-window [data-grip=se]::after {transform:rotate(180deg)}
+.crop-window [data-grip=sw]::after {transform:rotate(270deg)}
+.crop-actions {display:flex;gap:8px}
+.crop-actions [data-reset] {margin-inline-end:auto}

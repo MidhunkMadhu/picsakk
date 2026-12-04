@@ -4,7 +4,11 @@ export function bounded(value, min, max, fallback) {
   return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 export function normalizeCrop(value = {}) {
+  const c = value.cropRect;
+  const valid = c && [c.x,c.y,c.w,c.h].every(Number.isFinite) && c.x >= 0 && c.y >= 0 &&
+      c.x < 1 && c.y < 1 && c.w > 0 && c.h > 0 && c.x+c.w <= 1.000001 && c.y+c.h <= 1.000001;
   return {
+    cropRect: valid ? {x:c.x,y:c.y,w:Math.min(1-c.x,c.w),h:Math.min(1-c.y,c.h)} : null,
     zoom: bounded(value.zoom, 1, 8, 1),
     panX: bounded(value.panX, 0, 1, .5),
     panY: bounded(value.panY, 0, 1, .5)
@@ -131,9 +135,12 @@ export function updateCollageLayers(slide, layout, model) {
   layout.slots = model.slots.map(({cellId, x, y, w, h}) => ({cellId, x, y, w, h, src:''}));
 }
 export function photoRect(frame, image, crop, cover) {
-  const scale = (cover ? Math.max : Math.min)(frame.w / image.width, frame.h / image.height) * (crop.zoom ?? 1);
+  const c = crop.cropRect;
+  const scale = (cover ? Math.max : Math.min)(frame.w / (image.width * (c?.w ?? 1)),
+      frame.h / (image.height * (c?.h ?? 1))) * (crop.zoom ?? 1);
   const w = image.width * scale, h = image.height * scale;
-  return {x: frame.x + (frame.w - w) * (crop.panX ?? .5), y: frame.y + (frame.h - h) * (crop.panY ?? .5), w, h};
+  return {x:frame.x + (frame.w - w*(c?.w ?? 1))*(crop.panX ?? .5) - w*(c?.x ?? 0),
+    y:frame.y + (frame.h - h*(c?.h ?? 1))*(crop.panY ?? .5) - h*(c?.y ?? 0), w, h};
 }
 export function drawPhoto(ctx, frame, image, crop, cover, radius = 0) {
   ctx.save();
@@ -141,7 +148,10 @@ export function drawPhoto(ctx, frame, image, crop, cover, radius = 0) {
   ctx.roundRect(frame.x, frame.y, frame.w, frame.h, Math.min(radius, frame.w / 2, frame.h / 2));
   ctx.clip();
   const r = photoRect(frame, image, crop, cover);
-  ctx.drawImage(image, r.x, r.y, r.w, r.h);
+  const c = crop.cropRect;
+  if (c) ctx.drawImage(image, c.x*image.width, c.y*image.height, c.w*image.width, c.h*image.height,
+      r.x+c.x*r.w, r.y+c.y*r.h, c.w*r.w, c.h*r.h);
+  else ctx.drawImage(image, r.x, r.y, r.w, r.h);
   ctx.restore();
 }
 export function drawCollage(ctx, el, pictures) {

@@ -140,7 +140,7 @@ export function loadImage(src) {
 function face(names, px, bold) {
   return (bold ? 'bold ' : '') + displaySize(px, names) + 'px ' + names.map(n => JSON.stringify(n)).join(',') + ', sans-serif';
 }
-function wrap(line, width, locale) {
+function wrap(line, width, locale, preserveSpaces) {
   if (!line) return [''];
   const pieces = line.match(/\S+|\s+/gu) || [];
   const rows = [];
@@ -170,10 +170,10 @@ function wrap(line, width, locale) {
       current += segment;
     }
   }
-  rows.push(current);
+  rows.push(preserveSpaces ? current+spaces : current);
   return rows;
 }
-function block(text, style, names, width, title, locale) {
+function block(text, style, names, width, title, locale, preserveLines = false) {
   const size = title ? Math.round(style.size * (style.title_scale || 1.3)) : style.size;
   const font = (style.italic ? 'italic ' : '') + face(names, size, title || style.bold);
   measure.canvas.lang = locale;
@@ -181,12 +181,14 @@ function block(text, style, names, width, title, locale) {
   measure.font = font;
   const rows = [];
   let height = 0;
-  if (!text.trim()) return {rows, height, font};
-  const paragraphs = text.trim().split(/\n[ \t]*\n+/);
+  const input = preserveLines ? text : text.trim();
+  if (!input) return {rows, height, font};
+  const paragraphs = preserveLines && style.paragraph_gap == null ? [input] :
+      input.split(preserveLines ? /\n[ \t]*\n/ : /\n[ \t]*\n+/);
   for (const [p, para] of paragraphs.entries()) {
     if (p) height += style.paragraph_gap;
     for (const line of para.split('\n')) {
-      const flow = wrap(line, width, locale);
+      const flow = wrap(line, width, locale, preserveLines);
       for (const [j, value] of flow.entries()) {
         const metrics = measure.measureText(value || 'M');
         const ascent = Math.max(size * .8, metrics.actualBoundingBoxAscent);
@@ -304,9 +306,9 @@ function elementBlock(el) {
         bold: el.bold,
         italic: el.italic,
         line_height: el.lineHeight || 1.16,
-        paragraph_gap: el.paragraphGap ?? 8
+        paragraph_gap: el.paragraphGap
       },
-      elementFamilies(el), Math.max(1, el.w - 2 * inset(el)), false, el.lang);
+      elementFamilies(el), Math.max(1, el.w - 2 * inset(el)), false, el.lang, true);
 }
 export function textHeight(el) {
   return Math.ceil(elementBlock(el).height + 2 * inset(el) + 1);
@@ -370,10 +372,12 @@ export function makeTextEditable(s, key) {
       y: g.top + g.title.height + (g.title.height && g.body.height ? 24 : 0),
       w: g.width,
       h: 360,
+      cropRect:s.photoCrop, zoom:style.photoZoom, panX:style.photoPanX, panY:style.photoPanY,
       opacity: style.photoOpacity ?? 100,
       blur: style.photoBlur || 0
     });
     s.image = '';
+    delete s.photoCrop;
   }
   s.artStart = Math.max(g.top + g.total + 26, g.bottom - 435);
   s.elements.unshift(...placed);
@@ -540,7 +544,7 @@ export function paint(canvas, slide, index, total, assets, editingText = null) {
     drawBackground(back, s.background_preset, s.background);
     back.restore();
   });
-  const photoCrop = {zoom:s.photoZoom, panX:s.photoPanX, panY:s.photoPanY};
+  const photoCrop = {cropRect:slide.photoCrop, zoom:s.photoZoom, panX:s.photoPanX, panY:s.photoPanY};
   if (img && s.image_mode === 'Watermark') {
     composite(ctx, (s.photoOpacity ?? 100) * s.image_opacity, s.photoBlur || 0, (photo) => {
       drawPhoto(photo, {x:0, y:0, w:page.w, h:page.h}, img, photoCrop, true);

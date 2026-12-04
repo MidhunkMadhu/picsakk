@@ -6,6 +6,7 @@ import {languages} from './font-catalog.js';
 import {blankProject, displayProjectName, openProject} from './project.js';
 import {fits, paginate, paint, prepare, registerCustom} from './render.js';
 import {canPickFolder, destination, nativeApp, nativeCall, safeName} from './save.js';
+import {cropPhoto} from './crop-editor.js';
 import {attachSurface} from './surface.js';
 
 const $ = id => document.getElementById(id);
@@ -50,6 +51,7 @@ let project = blankProject(), index = 0, renderId = 0, timer, installPrompt = nu
 const previewEdges = new Map([['fast', 540], ['balanced', 720], ['high', 1080]]);
 const qualityKey = 'picsakk-preview-quality';
 let previewQuality = nativeApp === 'Android' ? 'balanced' : 'high';
+const projectMenuLabel = nativeApp === 'Android' ? 'File options' : 'Project options';
 try {
   const saved = localStorage.getItem(qualityKey);
   if (previewEdges.has(saved)) previewQuality = saved;
@@ -62,7 +64,7 @@ function sizePreview() {
 const customNames = [], styleFields = [
   'background', 'foreground', 'accent', 'art', 'align', 'vertical', 'margin', 'line_height', 'paragraph_gap',
   'bold', 'signature', 'numbers', 'image_mode', 'image_opacity', 'backgroundOpacity', 'backgroundBlur',
-  'photoOpacity', 'photoBlur', 'photoZoom', 'photoPanX', 'photoPanY'
+  'photoOpacity', 'photoBlur'
 ];
 const current = () => project.slides[index];
 const langOf = () => languages.find(l => l.id === current().lang);
@@ -88,7 +90,7 @@ async function saveDraft() {
           .then(() => true)
           .catch(() => {
             dirty = true;
-            status('Draft storage is unavailable. Use Project options → Save project before closing.', true);
+            status('Draft storage is unavailable. Use ' + projectMenuLabel + ' → Save project before closing.', true);
             return false;
           })
           .finally(() => {
@@ -110,13 +112,21 @@ function updateHistory() {
   $('undo').disabled = !history.length;
   $('redo').disabled = !future.length;
 }
+let lastEditedBox;
 function changed(field = null) {
+  const key = surface?.editingText;
+  const box = field === $('inline-text') && Number.isInteger(key) ? current().elements[key] : null;
   const now = performance.now();
-  if (!field || field !== group || now - lastEdit > 900) {
+  const sameGroup = field && field === group && box === lastEditedBox && now - lastEdit <= 900;
+  if (!sameGroup) {
     history.push(storedSnapshot);
     if (history.length > 35) history.shift();
   }
-  storedSnapshot = record();
+  lastEditedBox = box;
+  if (sameGroup && box) {
+    // The rest of the slide and project were already copied at the start of this edit.
+    storedSnapshot.project.slides[index].elements[key] = {...current().elements[key]};
+  } else storedSnapshot = record();
   group = field;
   lastEdit = now;
   future.length = 0;
@@ -355,9 +365,14 @@ async function render(all = false) {
     if (revision === renderId) report(e);
   }
 }
+let typingPreview;
 function edited(field = null) {
   changed(field);
-  render();
+  clearTimeout(typingPreview);
+  if (nativeApp === 'Android' && field === $('inline-text')) {
+    // The editable surface already shows each keystroke. Repaint thumbnails after a pause.
+    typingPreview = setTimeout(() => render(), 160);
+  } else render();
 }
 for (const id of styleFields) {
   const el = $(id);
@@ -390,7 +405,7 @@ $('delete').onclick = () => {
 $('apply').onclick = () => {
   if (!confirm('Apply this slide’s appearance to every slide?')) return;
   for (const s of project.slides) {
-    for (const key of [...styleFields, 'background_preset']) s.style[key] = current().style[key];
+    for (const key of [...styleFields, 'background_preset', 'photoZoom', 'photoPanX', 'photoPanY']) s.style[key] = current().style[key];
   }
   changed();
   render(true);
@@ -483,7 +498,7 @@ window.carouselNewProject = () => {
 };
 $('project').onclick = () => {
   dialog(
-      'Project options',
+      projectMenuLabel,
       '<button id="new-project">New project…</button><button id="open-json">Open project…</button><button id="save-json">Save project</button><button id="save-as">Save project to another folder…</button><label>Preview quality<select id="preview-quality" aria-describedby="quality-help"><option value="fast">Fast</option><option value="balanced">Balanced</option><option value="high">High</option></select></label><p id="quality-help">Fast draws fewer pixels while editing. Choose PNG resolution when you export.</p><button id="credits">Font credits</button><div class="dialog-actions"><button id="earlier">Move slide earlier</button><button id="later">Move slide later</button></div><p id="project-info"></p>');
   const quality = $('preview-quality');
   quality.value = previewQuality;
@@ -555,9 +570,19 @@ $('project-file').onchange = async e => {
     report(err);
   }
 };
+$('slide-photo-crop').onclick = () => {
+  const slide=current(), src=slide.image, s=slide.style, cover=s.image_mode==='Watermark';
+  const page=pageSize(slide);
+  cropPhoto({dialog, src, cover, fixed:cover, frame:cover ? page : {w:page.w-2*s.margin,h:360},
+    crop:{cropRect:slide.photoCrop,zoom:s.photoZoom,panX:s.photoPanX,panY:s.photoPanY}, apply:rect=>{
+      if (current()!==slide || slide.image!==src) return;
+      slide.photoCrop=rect; Object.assign(s,{photoZoom:1,photoPanX:.5,photoPanY:.5}); edited();
+    }});
+};
 $('pick-image').onclick = () => $('image-file').click();
 $('remove-image').onclick = () => {
   current().image = '';
+  delete current().photoCrop;
   sync();
   edited();
 };
@@ -571,6 +596,8 @@ $('image-file').onchange = async e => {
     const image = await readFile(f);
     await prepare({...s, image});
     s.image = image;
+    delete s.photoCrop;
+    Object.assign(s.style,{photoZoom:1,photoPanX:.5,photoPanY:.5});
     sync();
     changed();
     render(true);
@@ -650,16 +677,15 @@ function attachAndroidSlideTools() {
   $('slide-settings').textContent = 'Settings';
   row.append($('insert-text'), $('slide-settings'), more, $('layer-delete'));
   const formatRow = stage.querySelector('.format-row');
-  stage.querySelector('.mat').after(row, formatRow, $('extra-format'));
+  stage.querySelector('.mat').after(stage.querySelector('.stage-foot'), row, formatRow, $('extra-format'));
   new ResizeObserver(() => {
     stage.style.setProperty('--format-height',formatRow.offsetHeight + 'px');
   }).observe(formatRow);
-  stage.prepend(stage.querySelector('.stage-foot'));
 
   more.onclick = () => {
     dialog('Options', '<div class="android-option-list"></div>');
     const list = $('dialog-body').firstElementChild;
-    const commands = stage.querySelectorAll('.stage-head button, .insert-bar button, .history-tools button, .stage-foot .tools button');
+    const commands = stage.querySelectorAll('.stage-head button, .insert-bar button, .stage-foot .tools button');
     for (const command of [...commands, $('add')]) {
       if (command.hidden || getComputedStyle(command).display === 'none') continue;
       const button = document.createElement('button');
@@ -697,6 +723,10 @@ if (!nativeApp || nativeApp === 'macOS') {
 if (nativeApp === 'Android') {
   document.body.classList.add('android-editor');
   document.querySelector('.brand').lastChild.textContent = 'Picsakk Editor';
+  $('project').querySelector('span').textContent = projectMenuLabel;
+  $('project').setAttribute('aria-label', projectMenuLabel);
+  $('export').lastChild.textContent = 'Save';
+  $('export').title = 'Save slides as PNGs';
   attachAndroidSlideTools();
   const modal = $('dialog'), editor = $('inline-text'), deleteObject = $('layer-delete');
   const multiSelect = $('multi-select'), inspector = $('inspector');
