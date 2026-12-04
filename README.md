@@ -1,6 +1,6 @@
 # Picsakk
 
-Make carousel posts for Instagram, LinkedIn and more in English and Indian languages. Paste your text, and Picsakk turns it into slides you can save as images. It's free, has no ads and needs no account.
+Make carousel posts for Instagram, LinkedIn and more. Paste your text, and Picsakk turns it into slides you can save as images. It's free, has no ads and needs no account.
 
 ## ▶ Open Picsakk
 
@@ -21,7 +21,7 @@ All downloads are also on the [Releases page](https://github.com/MidhunkMadhu/pi
 ## ✍ How to use
 
 1. **Write your text.** Tap **Auto carousel maker**, paste your text, and tap **Make carousel**. Leave a blank line between paragraphs, or put `---` on its own line to start a new slide.
-2. **Choose a language and font.** Open **Slide settings** and pick the language and typeface. Fonts for every supported script are built in.
+2. **Style your text.** Open **Slide settings** to pick the typeface and text size.
 3. **Design your slides.** Add text, images, collages, stickers, a background or your signature. Select several objects to move, resize or style them together.
 4. **Save the pictures.** Tap **Export PNGs**. On Android they go to the usual save location; tick **Choose another folder…** to pick a different place.
 5. **Continue later.** Use **Project options → Save project**, then **Open project…** next time.
