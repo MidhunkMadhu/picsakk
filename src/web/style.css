@@ -906,7 +906,7 @@ dialog:has(#collage-picker) {width:min(640px,95vw)}
 .selection-marquee {position:absolute;z-index:9;pointer-events:none;background:#4565ec26;border:1px solid #425ad2}
 .mat.selecting-objects {touch-action:none;user-select:none;-webkit-user-select:none}
 #multi-select[aria-pressed=true] {background:#eef1ff;color:var(--blue);border-color:#94a1e9}
-.stage:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
+main:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
 .group-move {position:absolute;bottom:-27px;left:50%;transform:translateX(-50%);pointer-events:auto;background:white;border:1px solid #354cdd;color:#354cdd;border-radius:4px;padding:1px 5px;cursor:move;touch-action:none}
 
 /* The native Android editor reserves the first screen for the slide. */
@@ -960,3 +960,10 @@ dialog:has(#collage-picker) {width:min(640px,95vw)}
 #inline-text {user-select:text;-webkit-user-select:text;touch-action:manipulation}
 
 ::highlight(picsakk-text-selection) {background-color:rgba(70,115,220,.32)}
+
+.document-head .slide-commands {flex-wrap:nowrap}
+.slide-dimensions {display:inline-flex;align-items:center;gap:4px;color:var(--muted);font-size:.8rem}
+@media (max-width:680px) {
+  .document-head .slide-commands {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:4px}
+  .slide-commands button {min-width:0;padding:4px;line-height:1.15;min-height:44px}
+}

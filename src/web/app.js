@@ -625,6 +625,24 @@ function attachAndroidSlideTools() {
   };
 }
 
+if (!nativeApp || nativeApp === 'macOS') {
+  const toolbar = document.querySelector('.document-head .format');
+  const footer = document.querySelector('.stage-foot');
+  const dimensions = $('format-size');
+  const sizeInfo = document.createElement('span');
+  sizeInfo.className = 'slide-dimensions';
+  sizeInfo.append(dimensions.previousElementSibling, dimensions);
+  toolbar.classList.add('slide-commands');
+  toolbar.append($('slide-settings'), $('multi-select'));
+  footer.querySelector('.tools').before($('preview-count'), $('select-objects'), $('layer-delete'));
+  function placeDimensions() {
+    if (compactViewport.matches) $('preview-count').before(sizeInfo);
+    else toolbar.prepend(sizeInfo);
+  }
+  compactViewport.addEventListener('change',placeDimensions);
+  placeDimensions();
+  document.querySelector('.stage-head').remove();
+}
 if (nativeApp === 'Android') {
   document.body.classList.add('android-editor');
   document.querySelector('.brand').lastChild.textContent = 'Picsakk Editor';
