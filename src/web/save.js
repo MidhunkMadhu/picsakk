@@ -1,6 +1,6 @@
 import {pageSize} from './dimensions.js';
 import {defaultProjectName, makeZip} from './project.js';
-import {fits, paint, prepare} from './render.js';
+import {paint, prepare} from './render.js';
 
 const pending = new Map();
 let serial = 0;
@@ -129,13 +129,8 @@ export async function exportSlides(slides, indices, side, name, writer, progress
   const page = pageSize(slides[indices[0]]);
   canvas.width = Math.max(1, Math.round(page.width * side / 2160));
   canvas.height = Math.max(1, Math.round(page.height * side / 2160));
-  for (const i of indices) {
-    await prepare(slides[i]);
-    if (!fits(slides[i]))
-      throw Error(
-          'Slide ' + (i + 1) +
-          ' has text outside its box. Fit the text, enlarge its box, or reduce its font size.');
-  }
+  // Check that every slide's assets load before writing the first file.
+  for (const i of indices) await prepare(slides[i]);
   let completed = 0;
   try {
     for (const i of indices) {

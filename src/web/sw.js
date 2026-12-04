@@ -1,4 +1,4 @@
-const cacheName = "picsakk-4ed41aada98ca3c6ab89";
+const cacheName = "picsakk-6f3f391e9f66aca46e88";
 const assets = [
   "./app.js",
   "./backgrounds.js",
