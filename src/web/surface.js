@@ -1,3 +1,4 @@
+import {characterFields, hasStyledText, editorContent, restoreOffsets, setCharacterStyle, textSegments, updateText} from './text-runs.js';
 import {attachGroupGestures, selectionBounds, transformSelection} from './selection.js';
 import {attachTextClipboard} from './text-clipboard.js';
 import {createCollage, editCollage} from './collage-editor.js';
@@ -5,8 +6,8 @@ import {collageForEditing, normalizeCrop, updateCollageLayers} from './collage.j
 import {pageSize} from './dimensions.js';
 import {backgrounds, drawBackground} from './backgrounds.js';
 import {attachBrandLibrary} from './brand.js';
-import {fillLanguageMenu, languages} from './font-catalog.js';
-import {displaySize, families, boxes, fitElement, loadImage, makeTextEditable, textHeight} from './render.js';
+import {fontFiles, languages} from './font-catalog.js';
+import {displaySize, families, textSpans, boxes, fitElement, loadImage, makeTextEditable, textHeight} from './render.js';
 import {drawSticker, findItem, library} from './symbols.js';
 
 const $ = id => document.getElementById(id);
@@ -21,9 +22,69 @@ function position(el, b, page) {
   });
 }
 export function attachSurface(
-    {isAndroid, current, edited, previewGesture, render, dialog, readFile, tab, status, sync, customNames, slides, changed}) {
+    {isAndroid, current, edited, previewGesture, render, dialog, readFile, status, sync, customNames, slides, changed}) {
   let selected = null, inline = null, drag = null, copiedStyle = null, frame = 0;
   let collageEditor = null;
+  let offsets = null, beforeInput = null, formatting = false;
+  function readOffsets() {
+    const sel = window.getSelection();
+    if (inline === null || !sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    if (!range.intersectsNode(editor)) return null;
+    const {start,end} = editorContent(editor,range);
+    return {start,end};
+  }
+  function rememberTextRange() {
+    if (inline !== null && document.activeElement === editor) offsets = readOffsets() || offsets;
+  }
+  function activeRange() {
+    rememberTextRange();
+    return inline !== null && offsets && offsets.end > offsets.start ? offsets : null;
+  }
+  function characterValues(key) {
+    const range = inline !== null && offsets?.end > offsets?.start ? offsets : null;
+    return items().flatMap(el => {
+      const parts = textSegments(el,range?.start ?? 0,range?.end ?? el.text.length);
+      return parts.length ? parts.map(p=>p.style[key] ?? el[key]) : [el[key]];
+    });
+  }
+  function reflectCharacters() {
+    if (ribbon.disabled || obj()?.type !== 'text') return;
+    const partial = inline !== null && offsets && offsets.end > offsets.start &&
+      (offsets.start > 0 || offsets.end < obj().text.length);
+    for (const field of [...alignButtons,ribbon.querySelector('[data-field="lineHeight"]')])
+      field.disabled = !!partial;
+    for (const button of toggles) {
+      const values = characterValues(button.dataset.toggle);
+      button.setAttribute('aria-pressed', values.every(Boolean) ? 'true' : values.some(Boolean) ? 'mixed' : 'false');
+    }
+    const positions = characterValues('baseline');
+    for (const button of positionButtons) {
+      const match = position => position === button.dataset.position;
+      button.setAttribute('aria-pressed', positions.every(match) ? 'true' : positions.some(match) ? 'mixed' : 'false');
+    }
+    for (const field of ribbonFields) {
+      const key = field.dataset.field;
+      if (!characterFields.includes(key)) continue;
+      const values = characterValues(key), mixed = values.some(v=>v!==values[0]);
+      field.title = mixed ? 'Multiple values' : field.getAttribute('aria-label');
+      field.value = mixed && field.type!=='color' ? '' : values[0];
+      if (field.type==='number') field.placeholder = mixed ? 'Mixed' : '';
+    }
+  }
+  function applyCharacters(key,value) {
+    const range = activeRange();
+    for (const el of editItems()) {
+      setCharacterStyle(el,range?.start ?? 0,range?.end ?? el.text.length,key,value);
+      el.h = Math.max(el.h, Math.min(pageSize(current()).h-el.y,textHeight(el)));
+    }
+    if (inline !== null) {
+      const saved = offsets;
+      syncEditSpans(saved);
+      clipboard.remember();
+    }
+    inspector(); drawHits(); edited();
+  }
   function endCollage() {
     if (!collageEditor) return;
     const editor = collageEditor;
@@ -33,7 +94,7 @@ export function attachSurface(
     $('layer-delete').lastChild.textContent = 'Delete object';
     $('layer-delete').title = 'Delete selected object (Delete or Backspace)';
   }
-  const layer = $('hit-layer'), editor = $(isAndroid ? 'android-inline-text' : 'inline-text');
+  const layer = $('hit-layer'), editor = $('inline-text');
   const editorFrame = $('inline-frame');
   const clipboardBar = $('text-clipboard');
   const clipboard = attachTextClipboard(editor, clipboardBar, () => startText(editableKey(selected)), () => {
@@ -41,6 +102,9 @@ export function attachSurface(
     drawHits();
   });
   const ribbon = $('text-ribbon');
+  const positionGroup = $('text-position'), positionButtons = positionGroup.querySelectorAll('[data-position]');
+  const formatGroups = [ribbon,positionGroup];
+  const inFormatControls = node => formatGroups.some(group=>group.contains(node));
   const toggles = ribbon.querySelectorAll('[data-toggle]');
   const alignButtons = ribbon.querySelectorAll('[data-align]');
   const ribbonFields = ribbon.querySelectorAll('[data-field]');
@@ -78,10 +142,12 @@ export function attachSurface(
                                 'Image');
   function endEdit() {
     if (inline === null) return;
-    inline = null;
+    window.CSS?.highlights?.delete('picsakk-text-selection');
+    inline = null; offsets = beforeInput = null; formatting = false;
     clipboard.reset();
     editorFrame.hidden = editor.hidden = true;
     layer.classList.remove('editing');
+    reflectCharacters();
     previewGesture();
   }
   const effects = {
@@ -103,7 +169,7 @@ export function attachSurface(
   const extraFormat = $('extra-format');
   const moreFormat = $('more-format');
   // Both panels use the same controls and route edits through the inspector handlers.
-  for (const section of [$('layer-lang').parentElement, $('text-effects'), $('layer-opacity').closest('.fx-pair'), $('layer-fit')]) {
+  for (const section of [$('text-effects'), $('layer-opacity').closest('.fx-pair'), $('layer-fit')]) {
     const copy = section.cloneNode(true);
     for (const node of [copy, ...copy.querySelectorAll('[id]')]) {
       if (!node.id) continue;
@@ -155,19 +221,21 @@ export function attachSurface(
     const el = obj(), targets = items(), grouped = multi.length > 1;
     const isText = !!el && targets.every(item => item.type === 'text');
     const remove = $('layer-delete');
-    remove.hidden = !el;
+    remove.hidden = !isAndroid && !el;
+    remove.dataset.selected = String(!!el);
+    if (!collageEditor) remove.disabled = !el;
     if (!collageEditor) {
       remove.lastChild.textContent = grouped ? 'Delete ' + multi.length + ' objects' : el?.cellId ? 'Delete photo' : 'Delete object';
       remove.title = remove.lastChild.textContent + ' (Delete or Backspace)';
     }
     clipboardBar.hidden = !isText || grouped;
+    positionGroup.hidden = !isText;
     ribbon.disabled = !isText;
     if (ribbon.disabled) showExtraFormat(false);
     $('selection-pane').hidden = !el || !!collageEditor;
-    $('settings-tabs').hidden = !!el;
+    $('style-pane').hidden = !!el;
     $('inspector-title').textContent = grouped ? multi.length + ' objects selected' : el ? label(el) : 'Slide settings';
     if (!el) return;
-    $('text-pane').hidden = $('style-pane').hidden = true;
     for (const [key, [defaultValue, unit]] of Object.entries(adjustments)) {
       const range = $('layer-' + key);
       range.value = el[key] ?? defaultValue;
@@ -178,8 +246,7 @@ export function attachSurface(
     $('image-cover-label').hidden = !targets.every(item => item.type === 'image');
     $('image-cover').checked = !!el.cover;
     for (const [key, value] of Object.entries(normalizeCrop(el))) $('object-' + key).value = value;
-    for (const id of ['layer-type', 'layer-fit'])
-      $(id).hidden = !isText;
+    $('layer-fit').hidden = !isText;
     $('layer-color-label').hidden = targets.some(item => item.type !== 'sticker');
     for (const id of ['x', 'y', 'w', 'h', 'color']) {
       if (el[id] !== undefined) $('layer-' + id).value = el[id];
@@ -206,11 +273,7 @@ export function attachSurface(
       }
     }
     if (isText) {
-      fillLanguageMenu($('layer-lang'), el.lang);
-      const language = languages.find(l => l.id === el.lang);
-      const fonts = [...new Set([...language.fonts, ...customNames, el.family])];
-      $('layer-family').replaceChildren(...fonts.map(f => new Option(f, f)));
-      $('layer-family').value = el.family;
+      const fonts = [...new Set([...Object.keys(fontFiles), ...customNames, el.family])];
       ribbon.querySelector('[data-field="family"]').replaceChildren(...fonts.map(f => new Option(f, f)));
       for (const field of ribbonFields) {
         const key = field.dataset.field;
@@ -227,6 +290,7 @@ export function attachSurface(
       });
     }
     markMixed(targets);
+    reflectCharacters();
   }
   function markMixed(targets) {
     const sideFields = $('selection-pane').querySelectorAll('input,select');
@@ -247,10 +311,6 @@ export function attachSurface(
       if (mixed && field.type === 'range' && $(field.id+'-value')) $(field.id+'-value').value = 'Mixed';
     }
     if (!ribbon.disabled) {
-      for (const btn of toggles) {
-        const key=btn.dataset.toggle, on=targets.filter(el=>el[key]).length;
-        btn.setAttribute('aria-pressed', on && on<targets.length ? 'mixed' : String(on===targets.length));
-      }
       for (const btn of alignButtons) btn.setAttribute('aria-pressed',String(targets.every(el=>el.align===btn.dataset.align)));
     }
   }
@@ -270,7 +330,6 @@ export function attachSurface(
       makeTextEditable(copy, flow[0].key);
       flow.forEach((b,i)=>flowPreview.set(b.key, copy.elements[i]));
     }
-    tab(true);
     inspector();
     drawHits();
   }
@@ -283,7 +342,6 @@ export function attachSurface(
     drag = null;
     cancelAnimationFrame(frame);
     frame = 0;
-    tab(true);
     inspector();
   }
   function drawHits() {
@@ -347,7 +405,7 @@ export function attachSurface(
         fontFamily: names.map(name => JSON.stringify(name)).join(',') + ', sans-serif',
         fontWeight: el.bold ? 'bold' : 'normal',
         fontStyle: el.italic ? 'italic' : 'normal',
-        textDecoration: el.underline ? 'underline' : 'none',
+        textDecoration: el.underline && !editor.querySelector('span') ? 'underline' : 'none',
         textAlign: el.align.toLowerCase(),
         lineHeight: String(el.lineHeight ?? 1.16),
         color: isAndroid ? 'transparent' : el.color,
@@ -356,27 +414,35 @@ export function attachSurface(
       });
     }
   }
+  function caretAt(x,y) {
+    if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x,y);
+    const pos = document.caretPositionFromPoint?.(x,y);
+    if (!pos) return null;
+    const range = document.createRange();
+    range.setStart(pos.offsetNode,pos.offset); range.collapse(true);
+    return range;
+  }
   function startText(key, tap, previousBounds) {
     if (selected !== key || multi.length) select(key);
     inline = key;
-    if (isAndroid) editor.textContent = obj().text;
-    else editor.value = obj().text;
+    if (hasStyledText(obj())) editor.replaceChildren(...textSpans(obj()));
+    else editor.textContent = obj().text;
     layer.classList.add('editing');
     previewGesture();
     editorFrame.hidden = editor.hidden = false;
     showInspector(true);
     clipboard.reset();
     editor.lang = obj()?.lang || current().lang;
-    editor.dir = languages.find(l => l.id === editor.lang)?.dir || 'ltr';
+    editor.dir = 'auto';
     drawHits();
     editor.focus({preventScroll: true});
-    if (isAndroid) {
+    {
       let range;
       if (tap && previousBounds.width && previousBounds.height) {
         const bounds = layer.getBoundingClientRect();
         const x = bounds.left + (tap.clientX - previousBounds.left) * bounds.width / previousBounds.width;
         const y = bounds.top + (tap.clientY - previousBounds.top) * bounds.height / previousBounds.height;
-        range = document.caretRangeFromPoint?.(x, y);
+        range = caretAt(x,y);
       }
       if (!range || !editor.contains(range.startContainer)) {
         range = document.createRange();
@@ -386,23 +452,64 @@ export function attachSurface(
       const selection = window.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-    } else editor.setSelectionRange(editor.value.length, editor.value.length);
+    }
+    rememberTextRange();
     clipboard.remember();
   }
-  editor.oninput = () => {
+  document.addEventListener('selectionchange', () => {
+    if (inline !== null && document.activeElement===editor) {rememberTextRange(); reflectCharacters();}
+  });
+  editor.addEventListener('focus', () => {formatting=false;window.CSS?.highlights?.delete('picsakk-text-selection');});
+  editor.onbeforeinput = event => {
+    const target = event.getTargetRanges?.()[0];
+    beforeInput = target ? editorContent(editor,target) : readOffsets();
+  };
+  function syncEditSpans(range) {
     if (inline === null) return;
     const el = obj();
-    el.text = isAndroid ? editor.innerText : editor.value;
+    if (!hasStyledText(el) && !editor.querySelector('span')) return;
+    const nodes = hasStyledText(el) ? textSpans(el) : [document.createTextNode(el.text)];
+    if (nodes.length === editor.childNodes.length && nodes.every((n,i)=>n.isEqualNode(editor.childNodes[i]))) return;
+    editor.replaceChildren(...nodes);
+    if (range) restoreOffsets(editor,range.start,range.end);
+  }
+  editor.addEventListener('compositionend',()=>syncEditSpans(readOffsets()));
+  editor.oninput = e => {
+    if (inline === null) return;
+    const el = obj(), range = readOffsets();
+    updateText(el,editorContent(editor).text,beforeInput);
+    beforeInput = null;
+    if (!e.isComposing) syncEditSpans(range);
     el.h = Math.max(el.h, Math.min(pageSize(current()).h - el.y, textHeight(el)));
     $('layer-h').value = el.h;
     if (isAndroid) previewGesture();
     edited(editor);
   };
   editor.onblur = e => {
-    if (clipboardBar.contains(e.relatedTarget)) return;
+    if (formatting || inFormatControls(e.relatedTarget) || clipboardBar.contains(e.relatedTarget)) return;
     endEdit();
     drawHits();
   };
+  function pinSelection() {
+    rememberTextRange();
+    formatting = inline !== null;
+    const sel = window.getSelection();
+    if (formatting && window.CSS?.highlights && sel.rangeCount && !sel.isCollapsed)
+      CSS.highlights.set('picsakk-text-selection',new Highlight(sel.getRangeAt(0).cloneRange()));
+  }
+  for (const group of formatGroups) {
+    group.addEventListener('pointerdown',pinSelection,true);
+    group.addEventListener('focusin',pinSelection);
+    group.addEventListener('focusout', e => {
+      if (e.relatedTarget && !inFormatControls(e.relatedTarget) && e.relatedTarget!==editor && !clipboardBar.contains(e.relatedTarget)) {
+        endEdit(); drawHits();
+      }
+    });
+  }
+  document.addEventListener('pointerdown', e => {
+    if (inFormatControls(e.target) || editor.contains(e.target) || clipboardBar.contains(e.target)) return;
+    if (formatting) {endEdit();drawHits();}
+  },true);
   editor.onkeydown = e => {
     if (e.isComposing) return;
     const toggle = {b: 'bold', i: 'italic', u: 'underline'}[e.key.toLowerCase()];
@@ -443,6 +550,22 @@ export function attachSurface(
     e.preventDefault();
     const corner = e.target.dataset.corner, edge = e.target.classList.contains('move-edge');
     const key = editableKey(decode(hit));
+    if (!corner && !edge && current().elements[key]?.type === 'text') {
+      startText(key,e,layer.getBoundingClientRect());
+      const selection = window.getSelection(), anchor = selection.anchorNode, offset = selection.anchorOffset;
+      if (e.pointerType === 'mouse' && anchor) {
+        layer.setPointerCapture(e.pointerId);
+        const extend = event => {
+          if (event.pointerId !== e.pointerId) return;
+          const range = caretAt(event.clientX,event.clientY);
+          if (range && editor.contains(range.startContainer))
+            selection.setBaseAndExtent(anchor,offset,range.startContainer,range.startOffset);
+        };
+        layer.addEventListener('pointermove',extend);
+        layer.addEventListener('lostpointercapture',()=>layer.removeEventListener('pointermove',extend),{once:true});
+      }
+      return;
+    }
     select(key);
     layer.focus({preventScroll: true});
     drag = {key, corner, edge, original: {...obj()}, slide: current(), rect: layer.getBoundingClientRect(), page, id: e.pointerId,
@@ -795,17 +918,26 @@ export function attachSurface(
     };
   }
   // Keep the insertion point when a formatting button is clicked during typing.
-  for (const button of [...toggles, ...alignButtons]) {
+  for (const button of [...toggles, ...alignButtons, ...positionButtons]) {
     button.onmousedown = e => { if (inline !== null) e.preventDefault(); };
     button.onclick = () => {
       const el = obj();
       if (el?.type !== 'text') return;
+      if (button.dataset.position) {
+        rememberTextRange();
+        const value = button.dataset.position;
+        applyCharacters('baseline',characterValues('baseline').every(v=>v===value) ? 'baseline' : value);
+        return;
+      }
+      if (button.dataset.toggle) {
+        rememberTextRange();
+        const key = button.dataset.toggle;
+        applyCharacters(key,!characterValues(key).every(Boolean));
+        return;
+      }
       const targets = editItems();
       if (button.dataset.align) {
         for (const target of targets) target.align = button.dataset.align;
-      } else {
-        const key = button.dataset.toggle, on = !targets.every(target=>target[key]);
-        for (const target of targets) target[key] = on;
       }
       inspector();
       drawHits();
@@ -814,7 +946,7 @@ export function attachSurface(
   }
   moreFormat.onclick = () => showExtraFormat(extraFormat.hidden);
   $('slide-settings').onclick = () => {
-    const close = isAndroid && !$('inspector').hidden && !$('settings-tabs').hidden;
+    const close = isAndroid && !$('inspector').hidden && !$('style-pane').hidden;
     select(null);
     showInspector(!close);
     if (isAndroid && !close) $('inspector').scrollIntoView({block: 'nearest'});
@@ -825,7 +957,7 @@ export function attachSurface(
     showInspector(false);
     (layer.querySelector('.active') || $('slide-settings')).focus({preventScroll: true});
   };
-  const objectFields = ['x', 'y', 'w', 'h', 'color', 'lang', 'family'].map(id => $('layer-' + id));
+  const objectFields = ['x', 'y', 'w', 'h', 'color'].map(id => $('layer-' + id));
   for (const field of [...objectFields, ...ribbonFields]) {
     const id = field.dataset.field || field.id.slice('layer-'.length);
     field.addEventListener(id === 'color' ? 'input' : 'change', () => {
@@ -833,6 +965,10 @@ export function attachSurface(
       const numeric = field.type === 'number';
       if (numeric && (!field.value || !Number.isFinite(+field.value) || (id==='lineHeight' && !field.validity.valid))) {
         inspector(); return;
+      }
+      if (field.dataset.field && characterFields.includes(id)) {
+        applyCharacters(id,numeric ? Math.max(.1,+field.value) : field.value);
+        return;
       }
       const targets = editItems(), page = pageSize(current()), geometry = ['x','y','w','h'].includes(id);
       if (multi.length && geometry) {
@@ -845,11 +981,6 @@ export function attachSurface(
             const bounds={x:[0,page.w-el.w],y:[0,page.h-el.h],w:[24,page.w-el.x],h:[24,page.h-el.y]};
             el[id]=clamp(+field.value,...bounds[id]);
           } else el[id]=numeric ? Math.max(.1,+field.value) : field.value;
-          if (id==='lang' || id==='family') el.autoTypography=false;
-          if (id==='lang') {
-            const lang=languages.find(l=>l.id===el.lang);
-            el.family=lang.fonts[0]; el.align=lang.dir==='rtl' ? 'Right' : 'Left';
-          }
         }
       }
       inspector(); drawHits();
@@ -866,7 +997,7 @@ export function attachSurface(
     if (ok) edited();
   };
   const styleKeys = [
-    'family', 'autoTypography', 'lang', 'size', 'color', 'bold', 'italic', 'underline', 'align', 'lineHeight', 'paragraphGap', 'opacity', 'blur',
+    'family', 'autoTypography', 'lang', 'size', 'color', 'bold', 'italic', 'underline', 'baseline', 'align', 'lineHeight', 'paragraphGap', 'opacity', 'blur',
     'fillOpacity', ...Object.keys(effects)
   ];
   $('copy-style').onclick = () => {

@@ -1,3 +1,4 @@
+import {hasStyledText, textSegments} from './text-runs.js';
 import {drawCollage, drawPhoto} from './collage.js';
 import {pageSize} from './dimensions.js';
 import {drawBackground} from './backgrounds.js';
@@ -108,7 +109,11 @@ export async function prepare(slide) {
         }
         return collageImages.get(el.slots);
       }
-      if (el.type === 'text') await prepareFaces({text:el.text, style:el});
+      if (el.type === 'text') {
+        await prepareFaces({text:el.text, style:el});
+        const fonts = new Set(el.runs?.map(r=>r.family).filter(Boolean));
+        await Promise.all([...fonts].filter(f=>!customFaces.has(f)).map(f=>loadFont(f)));
+      }
       return null;
     }))
   ]);
@@ -206,13 +211,93 @@ function geometry(slide) {
   const picture = slide.image && s.image_mode === 'Above text' ? 388 : 0;
   const total = title.height + (title.height && body.height ? 24 : 0) + picture + body.height;
   const bottom = page.h - s.margin - (s.numbers || s.signature ? 48 : 0);
-  const top = s.margin + (s.vertical === 'Center' ? Math.max(0, (bottom - s.margin - total) / 2) : 0);
+  const top = Number.isFinite(slide.startPercent) ? page.h * slide.startPercent / 100 : s.margin + (s.vertical === 'Center' ? Math.max(0, (bottom - s.margin - total) / 2) : 0);
   return {width, title, body, picture, top, bottom, total, names};
 }
 function inset(el) {
   return (el.padding || 0) + (el.borderWidth || 0) / 2;
 }
+export function styledText(el, style) {
+  const resolved = {...el, ...style};
+  if (style.family) resolved.autoTypography = false;
+  const names = elementFamilies(resolved);
+  const size = displaySize(resolved.size, names);
+  return {
+    size, color:resolved.color, underline:!!resolved.underline,
+    family:names.map(n => JSON.stringify(n)).join(',') + ', sans-serif',
+    weight:resolved.bold ? 'bold' : 'normal', slant:resolved.italic ? 'italic' : 'normal'
+  };
+}
+
+export function textSpans(el) {
+  const base = styledText(el, {});
+  return textSegments(el).map(({start,end,style}) => {
+    const span = document.createElement('span'), face = styledText(el, style);
+    const baseline = style.baseline ?? el.baseline ?? 'baseline';
+    span.textContent = el.text.slice(start,end);
+    Object.assign(span.style, {
+      fontFamily:face.family, fontSize:(face.size/base.size * (baseline === 'baseline' ? 1 : .75))+'em',
+      verticalAlign:baseline, fontWeight:face.weight,
+      fontStyle:face.slant, color:face.color, textDecoration:face.underline ? 'underline' : 'none'
+    });
+    return span;
+  });
+}
+
+// Ask the browser to lay out mixed fonts together. DOM ranges retain visual
+// positions for bidirectional text, wrapped words and script-specific shaping.
+let richCache = new WeakMap();
+document.fonts?.addEventListener?.('loadingdone', () => {richCache = new WeakMap();});
+function richBlock(el) {
+  const width = Math.max(1,el.w-2*inset(el));
+  const signature = [el.text,width,el.family,el.size,el.color,el.bold,el.italic,el.underline,el.baseline,
+    el.align,el.lineHeight,el.lang,el.autoTypography];
+  const cached = richCache.get(el);
+  if (cached?.runs === el.runs && signature.every((v,i)=>v===cached.signature[i])) return cached.block;
+  const host = document.createElement('div'), base = styledText(el,{});
+  host.lang = el.lang;
+  host.dir = 'auto';
+  Object.assign(host.style, {position:'fixed',left:'0',top:'0',visibility:'hidden',pointerEvents:'none',
+    width:width+'px',whiteSpace:'pre-wrap',overflowWrap:'anywhere',lineHeight:String(el.lineHeight || 1.16),
+    fontSize:base.size+'px',fontFamily:base.family,textAlign:el.align.toLowerCase(),margin:'0',padding:'0'});
+  host.append(...textSpans(el));
+  document.body.append(host);
+  try {
+    const origin = host.getBoundingClientRect(), rows = [], range = document.createRange();
+    for (const span of host.children) {
+      const node = span.firstChild, style = getComputedStyle(span), size = parseFloat(style.fontSize);
+      const font = style.fontStyle+' '+style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+      measure.font = font;
+      const metrics = measure.measureText('Mg');
+      const ascent = metrics.fontBoundingBoxAscent ?? size*.8, descent = metrics.fontBoundingBoxDescent ?? size*.2;
+      function capture(a,b) {
+        range.setStart(node,a); range.setEnd(node,b);
+        const rects = [...range.getClientRects()];
+        if (!rects.length) return;
+        if (rects.length > 1 && b-a>1) {
+          const parts = [...new Intl.Segmenter(el.lang,{granularity:'grapheme'}).segment(node.data.slice(a,b))];
+          if (parts.length>1) {
+            const mid = a+parts[Math.floor(parts.length/2)].index;
+            capture(a,mid); capture(mid,b); return;
+          }
+        }
+        const rect=rects[0];
+        rows.push({value:node.data.slice(a,b),x:rect.left-origin.left,width:rect.width,
+          baseline:rect.top-origin.top+(rect.height-ascent-descent)/2+ascent,
+          font,color:style.color,underline:span.style.textDecoration==='underline',size,
+          tooWide:rect.width>width+.25});
+      }
+      for (const match of node.data.matchAll(/[^\s]+|[^\S\n]+/gu))
+        capture(match.index,match.index+match[0].length);
+    }
+    const block = {rows,height:origin.height};
+    richCache.set(el,{runs:el.runs,signature,block});
+    return block;
+  } finally {host.remove();}
+}
+
 function elementBlock(el) {
+  if (hasStyledText(el)) return richBlock(el);
   return block(
       el.text, {
         size: el.size,
@@ -329,7 +414,7 @@ function drawTextElement(ctx, el, scale, editing) {
   ctx.save();
   ctx.translate(pad, pad);
   ctx.lang = el.lang;
-  ctx.font = b.font;
+  if (b.font) ctx.font = b.font;
   ctx.fillStyle = el.color;
   const rtl = languages.find(l => l.id === el.lang)?.dir === 'rtl';
   ctx.direction = rtl ? 'rtl' : 'ltr';
@@ -337,6 +422,14 @@ function drawTextElement(ctx, el, scale, editing) {
   const x = ctx.textAlign === 'right' ? width : ctx.textAlign === 'center' ? width / 2 : 0;
   if (el.shadow === 'Text') shadow();
   for (const r of b.rows) {
+    if (r.font) {
+      ctx.font = r.font;
+      ctx.fillStyle = r.color;
+      ctx.textAlign = 'left';
+      write(r.value,r.x);
+      if (r.underline) ctx.fillRect(r.x,r.baseline+Math.max(1,r.size*.08),r.width,Math.max(1,r.size*.055));
+      continue;
+    }
     let textWidth = ctx.measureText(r.value).width;
     const gaps = (r.value.match(/\s/gu) || []).length;
     const justify = el.align === 'Justify' && r.justify && gaps > 0;
@@ -378,16 +471,21 @@ function drawTextElement(ctx, el, scale, editing) {
 }
 export function fitElement(el) {
   if (el.type !== 'text' || elementFits(el)) return;
+  const original = el.size, runs = el.runs;
+  function scaleText(size) {
+    el.size = size;
+    if (runs) el.runs = runs.map(r=>r.size ? {...r,size:r.size*size/original} : r);
+  }
   let lo = 0.1, hi = el.size;
   for (let i = 0; i < 36; i++) {
     const mid = (lo + hi) / 2;
-    el.size = mid;
+    scaleText(mid);
     if (elementFits(el))
       lo = mid;
     else
       hi = mid;
   }
-  el.size = Math.max(.1, Math.floor(lo * 10) / 10);
+  scaleText(Math.max(.1, Math.floor(lo * 10) / 10));
 }
 export function fits(slide) {
   const g = geometry(slide);
@@ -457,7 +555,7 @@ export function paint(canvas, slide, index, total, assets, editingText = null) {
     });
   const rtl = languages.find(l => l.id === slide.lang)?.dir === 'rtl';
   const draw = (b, y, color) => {
-    ctx.font = b.font;
+    if (b.font) ctx.font = b.font;
     ctx.fillStyle = color;
     ctx.direction = rtl ? 'rtl' : 'ltr';
     ctx.textAlign =
@@ -545,13 +643,13 @@ export function paint(canvas, slide, index, total, assets, editingText = null) {
   }
   ctx.restore();
 }
-export function paginate(source, template, separate = false, maxWords = 50) {
+export function paginate(source, template, separate = false, maxWords = 50, firstStart = NaN) {
   const slides = [];
   const style = {...template.style, paragraph_gap: Math.ceil(template.style.size * template.style.line_height)};
   const make = text => {
     const lang = detectLanguage(text, template.lang);
     const align = ['Center','Justify'].includes(style.align) ? style.align : (lang.dir === 'rtl' ? 'Right' : 'Left');
-    return {...template, text, title:'', image:'', elements:[], lang:lang.id,
+    return {...template, startPercent: !slides.length && Number.isFinite(firstStart) ? firstStart : undefined, text, title:'', image:'', elements:[], lang:lang.id,
       style:{...style, autoTypography:true, family:lang.fonts[0], align}};
   };
   // Find the longest fitting prefix without repeatedly measuring the entire remaining document.
@@ -581,6 +679,7 @@ export function paginate(source, template, separate = false, maxWords = 50) {
           if (current) {slides.push(make(current)); current = ''; continue;}
           const [word] = tokens.slice(start, start + 1);
           const parts = Array.from(new Intl.Segmenter(template.lang, {granularity:'grapheme'}).segment(word), g => g.segment);
+          if (parts.length === 1 && !slides.length && Number.isFinite(firstStart)) throw Error('There is too little space below the first-slide start. Choose a lower percentage or a smaller text size.');
           if (parts.length === 1) throw Error('A character exceeds this slide. Reduce the font size or margins.');
           tokens = [...parts, ...tokens.slice(start + 1)];
           start = 0;

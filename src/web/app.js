@@ -2,9 +2,9 @@ import {attachWindowControls} from './window-controls.js';
 import {pageSize, resizePage, setPreviewSize} from './dimensions.js';
 import {readDraft, writeDraft} from './draft.js';
 import {showExport} from './export-panel.js';
-import {fillLanguageMenu, languages} from './font-catalog.js';
+import {languages} from './font-catalog.js';
 import {blankProject, displayProjectName, openProject} from './project.js';
-import {fitElement, fits, paginate, paint, prepare, registerCustom} from './render.js';
+import {fits, paginate, paint, prepare, registerCustom} from './render.js';
 import {canPickFolder, destination, nativeApp, nativeCall, safeName} from './save.js';
 import {attachSurface} from './surface.js';
 
@@ -165,20 +165,12 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveDraft();
 });
 window.carouselFlush = saveDraft;
-function options(select, items, value) {
-  select.replaceChildren(...items.map(([id, label]) => new Option(label, id)));
-  select.value = value;
-}
 function sync() {
   const slide = current(), s = slide.style;
   const {width, height} = pageSize(slide);
   $('format-size').textContent = width + ' × ' + height + ' px';
   $('board').style.setProperty('--ratio', width / height);
   sizePreview();
-  fillLanguageMenu($('lang'), slide.lang);
-  const fonts = [...new Set([...langOf().fonts, ...customNames, s.family])];
-  options($('family'), fonts.map(f => [f, f]), s.family);
-  $('size').value = $('size-n').value = s.size;
   for (const field of styleFields) {
     const el = $(field);
     if (el.type === 'checkbox')
@@ -313,31 +305,6 @@ function edited(field = null) {
   changed(field);
   render();
 }
-$('lang').onchange = e => {
-  const s = current();
-  s.lang = e.target.value;
-  s.style.autoTypography = false;
-  s.style.family = langOf().fonts[0];
-  s.style.align = langOf().dir === 'rtl' ? 'Right' : 'Left';
-  sync();
-  edited();
-};
-$('family').onchange = e => {
-  current().style.autoTypography = false;
-  current().style.family = e.target.value;
-  edited();
-};
-function setSize(value) {
-  if (value < 16 || value > 140 || !Number.isFinite(value)) return;
-  current().style.size = Math.round(value);
-  $('size').value = $('size-n').value = current().style.size;
-  edited();
-}
-$('size').oninput = e => setSize(+e.target.value);
-$('size-n').onchange = e => {
-  setSize(+e.target.value);
-  e.target.value = current().style.size;
-};
 for (const id of styleFields) {
   const el = $(id);
   el.addEventListener(el.type === 'number' ? 'change' : 'input', () => {
@@ -353,22 +320,6 @@ for (const id of styleFields) {
     edited(el.type === 'range' ? el : null);
   });
 }
-function tab(text) {
-  $('text-pane').hidden = !text;
-  $('style-pane').hidden = text;
-  for (const [id, sel] of [['tab-text', text], ['tab-style', !text]]) {
-    $(id).classList.toggle('selected', sel);
-    $(id).setAttribute('aria-pressed', String(sel));
-  }
-}
-$('tab-text').onclick = () => {
-  tab(true);
-  surface.drawHits();
-};
-$('tab-style').onclick = () => {
-  tab(false);
-  surface.drawHits();
-};
 $('prev').onclick = () => selectSlide(index - 1);
 $('next').onclick = () => selectSlide(index + 1);
 function insert(slide) {
@@ -377,7 +328,7 @@ function insert(slide) {
   selectSlide(index + 1);
 }
 $('add').onclick = () =>
-    insert({...current(), text: '', title: '', image: '', elements: [], style: {...current().style}});
+    insert({...current(), startPercent: undefined, text: '', title: '', image: '', elements: [], style: {...current().style}});
 $('duplicate').onclick = () => insert(structuredClone(current()));
 $('delete').onclick = () => {
   if (project.slides.length > 1 && confirm('Delete this slide?')) {
@@ -387,30 +338,12 @@ $('delete').onclick = () => {
   }
 };
 $('apply').onclick = () => {
-  if (!confirm('Apply this slide’s language and appearance to every slide?')) return;
+  if (!confirm('Apply this slide’s appearance to every slide?')) return;
   for (const s of project.slides) {
-    s.lang = current().lang;
-    s.style = {...current().style};
+    for (const key of [...styleFields, 'background_preset']) s.style[key] = current().style[key];
   }
   changed();
   render(true);
-};
-$('fit').onclick = async () => {
-  try {
-    const s = current();
-    await prepare(s);
-    if (current() !== s) return;
-    s.elements.forEach(fitElement);
-    while (!fits({...s, elements: []}) && s.style.size > 16) s.style.size--;
-    sync();
-    edited();
-    status(
-        fits(s) ? 'Slide fits at ' + s.style.size + ' px.' :
-                  'Text still overflows. Move some text to another slide.',
-        !fits(s));
-  } catch (e) {
-    report(e);
-  }
 };
 function dialog(title, html) {
   $('dialog-heading').textContent = title;
@@ -610,6 +543,7 @@ $('font-file').onchange = async e => {
     slide.style.autoTypography = false;
     slide.style.family = family;
     sync();
+    surface.inspector();
     edited();
     status('Custom font loaded for this session. Reload the font before opening this project elsewhere.');
   } catch (err) {
@@ -619,11 +553,12 @@ $('font-file').onchange = async e => {
 $('compose').onclick = () => {
   dialog(
       'Auto carousel maker',
-      '<label>Full text<textarea id="source" rows="9" dir="auto"></textarea></label><p>Separate paragraphs with a blank line. Short paragraphs share a slide with a blank line between them. Longer text continues on the next slide. Use --- on its own line for a slide break.</p><label class="check"><input type="checkbox" id="separate">One paragraph per slide</label><div class="pair"><label>Text size<input id="auto-size" type="number" min="16" max="140" value="42" required></label><label>Max words per slide<input id="auto-words" type="number" min="1" max="120" value="50" required></label></div><p>Generation replaces the current slides. You can undo it.</p><button id="generate" class="primary">Replace slides / Make carousel</button><p id="gen-error" role="status"></p>');
+      '<label>Full text<textarea id="source" rows="9" dir="auto"></textarea></label><p>Separate paragraphs with a blank line. Short paragraphs share a slide with a blank line between them. Longer text continues on the next slide. Use --- on its own line for a slide break.</p><label class="check"><input type="checkbox" id="separate">One paragraph per slide</label><div class="pair"><label>Text size<input id="auto-size" type="number" min="16" max="140" value="42" required></label><label>Max words per slide<input id="auto-words" type="number" min="1" max="120" value="50" required></label></div><label>Start text at (% from top of first slide)<input id="first-start" type="number" min="0" max="100" step="any" placeholder="Default"></label><p>Generation replaces the current slides. You can undo it.</p><button id="generate" class="primary">Replace slides / Make carousel</button><p id="gen-error" role="status"></p>');
   $('source').value = project.source;
+  $('first-start').value = project.slides[0].startPercent ?? '';
   const generate = $('generate');
   generate.onclick = async () => {
-    if (!$('auto-size').reportValidity() || !$('auto-words').reportValidity()) return;
+    if (!$('first-start').reportValidity() || !$('auto-size').reportValidity() || !$('auto-words').reportValidity()) return;
     const maxWords = +$('auto-words').value;
     const source = $('source').value, separate = $('separate').checked,
           template = {...current(), style: {...current().style, size: +$('auto-size').value, autoTypography: true, family: langOf().fonts[0]}};
@@ -635,7 +570,7 @@ $('compose').onclick = () => {
     try {
       await prepare({...template, text: source, title: '', image: '', elements: []});
       if (!$('dialog').open || $('generate') !== generate) return;
-      const slides = paginate(source, template, separate, maxWords);
+      const slides = paginate(source, template, separate, maxWords, $('first-start').valueAsNumber);
       if (!slides.length) throw Error('Add text between the slide breaks.');
       project.source = source;
       project.slides = slides;
@@ -662,8 +597,12 @@ function attachAndroidSlideTools() {
   more.textContent = 'Options';
   more.setAttribute('aria-haspopup', 'dialog');
   more.setAttribute('aria-controls', 'dialog');
-  row.append($('insert-text'), $('slide-settings'), more);
-  stage.querySelector('.mat').after(row);
+  row.append($('insert-text'), $('slide-settings'), more, $('layer-delete'));
+  const formatRow = stage.querySelector('.format-row');
+  stage.querySelector('.mat').after(row, formatRow, $('extra-format'));
+  new ResizeObserver(() => {
+    stage.style.setProperty('--format-height',formatRow.offsetHeight + 'px');
+  }).observe(formatRow);
   stage.querySelector('.stage-foot').append($('preview-count'));
 
   more.onclick = () => {
@@ -688,15 +627,17 @@ function attachAndroidSlideTools() {
 
 if (nativeApp === 'Android') {
   document.body.classList.add('android-editor');
+  document.querySelector('.brand').lastChild.textContent = 'Picsakk Editor';
   attachAndroidSlideTools();
-  const modal = $('dialog'), editor = $('android-inline-text'), deleteObject = $('layer-delete');
+  const modal = $('dialog'), editor = $('inline-text'), deleteObject = $('layer-delete');
   const multiSelect = $('multi-select'), inspector = $('inspector');
   const updateBack = () => window.CarouselAndroid.setEditorBackEnabled(
-      modal.open || !inspector.hidden || !editor.hidden || !deleteObject.hidden || multiSelect.getAttribute('aria-pressed') === 'true');
+      modal.open || !inspector.hidden || !editor.hidden || deleteObject.dataset.selected === 'true' || multiSelect.getAttribute('aria-pressed') === 'true');
   const observer = new MutationObserver(updateBack);
   observer.observe(multiSelect, {attributes:true, attributeFilter:['aria-pressed']});
   observer.observe(modal, {attributes: true, attributeFilter: ['open']});
-  for (const control of [editor, deleteObject, inspector])
+  observer.observe(deleteObject, {attributes:true, attributeFilter:['data-selected']});
+  for (const control of [editor, inspector])
     observer.observe(control, {attributes: true, attributeFilter: ['hidden']});
   updateBack();
   window.carouselBack = () => {
@@ -704,7 +645,7 @@ if (nativeApp === 'Android') {
       if (modal.dispatchEvent(new Event('cancel', {cancelable: true}))) modal.close();
     } else if (!editor.hidden) {
       editor.blur();
-    } else if (!deleteObject.hidden || multiSelect.getAttribute('aria-pressed') === 'true') {
+    } else if (deleteObject.dataset.selected === 'true' || multiSelect.getAttribute('aria-pressed') === 'true') {
       surface.reset();
       surface.drawHits();
       $('close-settings').click();
@@ -757,7 +698,6 @@ surface = attachSurface({
   render,
   dialog,
   readFile,
-  tab,
   status,
   sync,
   customNames,
@@ -779,6 +719,7 @@ async function start() {
   ready = true;
   resetHistory();
   sync();
+  surface.inspector();
   await render(true);
   document.querySelector('main').inert = document.querySelector('header').inert = false;
 }

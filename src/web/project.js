@@ -1,3 +1,4 @@
+import {normalizeRuns} from './text-runs.js';
 import {normalizeCollage, normalizeCrop} from './collage.js';
 import {pageSize} from './dimensions.js';
 import {findBackground} from './backgrounds.js';
@@ -92,11 +93,14 @@ export function normalizeElements(rows, style, lang, customFamilies, warnings, p
         language.fonts[0];
     if (el.family && family !== el.family)
       warnings.add('Replaced missing font ' + el.family + ' with ' + family + '.');
+    const text = typeof el.text === 'string' ? el.text : '';
+    const runs = normalizeRuns(text, el.runs, f => Object.hasOwn(fontFiles, f) || customFamilies.includes(f));
     const hex = (v, fallback) => /^#[0-9a-f]{6}$/i.test(v) ? v : fallback;
     return {
       ...box,
       color,
-      text: typeof el.text === 'string' ? el.text : '',
+      ...(['sub','super'].includes(el.baseline) ? {baseline:el.baseline} : {}),
+      text, ...(runs.length ? {runs} : {}),
       lang: language.id,
       family,
       autoTypography: el.autoTypography === true,
@@ -182,6 +186,7 @@ export function openProject(data, customFamilies = []) {
     return {
       width: page.width, height: page.height,
       lang: lang.id,
+      ...(Number.isFinite(row.startPercent) ? {startPercent: Math.max(0, Math.min(100, row.startPercent))} : {}),
       title: row.title || '',
       text: row.text,
       image,

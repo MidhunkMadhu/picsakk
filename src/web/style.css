@@ -828,7 +828,6 @@ body.expanded-editor #board {max-width:min(100%, calc(76dvh * var(--ratio, 1)))}
 @media(max-width:680px) {
   #toggle-slides {min-height:44px}
 }
-.android-editor #text-ribbon:disabled {display:none}
 /* Keep the middle of each edge draggable on small text boxes. */
 .hit.text-hit .resize-grip {max-width:40%;max-height:65%}
 .hit.text-hit .resize-grip::after {width:8px;height:8px;border:1px solid #34383c;border-radius:0;background:white;box-shadow:none}
@@ -843,18 +842,18 @@ body.expanded-editor #board {max-width:min(100%, calc(76dvh * var(--ratio, 1)))}
 .hit.text-hit .resize-grip.sw {left:0;bottom:0;transform:translate(-50%,50%)}
 .hit.text-hit .resize-grip.se {right:0;bottom:0;transform:translate(50%,50%)}
 #inline-frame {position:absolute;overflow:hidden;z-index:5}
-#text-clipboard {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-#text-clipboard button {min-height:36px;padding:4px 8px}
+#text-clipboard {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#text-clipboard button {min-width:0;min-height:36px;padding:4px 2px;font-size:.8rem}
 #text-clipboard [role=status]:empty {display:none}
 #text-clipboard [role=status] {grid-column:1/-1;font-size:.85rem;color:var(--muted)}
 @media (pointer:coarse) {#text-clipboard button {min-height:44px}}
 #inline-text {inset:0;width:100%;height:100%}
 /* The canvas paints the letters. This layer supplies Android's keyboard, caret and selection. */
-#android-inline-text {
+#inline-text {
   position:absolute;inset:0;outline:0;background:transparent;
-  white-space:pre-wrap;overflow-wrap:break-word;-webkit-text-fill-color:transparent;
+  white-space:pre-wrap;overflow-wrap:break-word;
 }
-#android-inline-text::selection {background:rgb(72 112 238 / 30%)}
+#inline-text::selection {background:rgb(72 112 238 / 30%)}
 @media (pointer:coarse) {
   .move-edge.top,.move-edge.bottom {height:calc(8px + min(6px,18%))}
   .move-edge.left,.move-edge.right {width:calc(8px + min(6px,18%))}
@@ -868,7 +867,6 @@ body.expanded-editor #board {max-width:min(100%, calc(76dvh * var(--ratio, 1)))}
 #collage-toolbar {display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);background:#f6f7fb}
 #collage-toolbar button {min-height:36px}
 #collage-done {margin-left:auto}
-.stage:has(#collage-toolbar) #text-ribbon,
 .stage:has(#collage-toolbar) .insert-bar button:not(#insert-collage) {display:none}
 #insert-collage[aria-pressed=true] {color:var(--blue);background:#eef1ff}
 dialog:has(#collage-picker) {width:min(640px,95vw)}
@@ -917,7 +915,7 @@ dialog:has(#collage-picker) {width:min(640px,95vw)}
 .android-editor .top-actions {width:auto;flex-wrap:nowrap;padding:0}
 .android-editor #project span {display:inline}
 @media (max-width:520px) {
-  .android-editor header .brand {display:none}
+  .android-editor header .brand {display:flex}
   .android-editor .top-actions {display:grid;grid-template-columns:auto 1fr auto;width:100%;margin:0}
 }
 .android-editor main {display:flex;flex-direction:column;flex:1;min-height:0;width:100%;margin:0 auto;padding:4px 6px}
@@ -935,13 +933,15 @@ dialog:has(#collage-picker) {width:min(640px,95vw)}
 .android-editor .stage {display:flex;flex-direction:column}
 .android-editor .stage > .mat {order:-2}
 .android-editor .android-slide-actions {order:-1}
+.android-editor #text-ribbon {width:100%;min-width:0;flex-wrap:wrap}
+.android-editor #text-ribbon select {width:min(8rem,100%)}
+#text-position button {flex:1;min-width:0;padding-inline:4px}
 .android-editor .stage-foot {order:1}
 .android-editor .stage-head,.android-editor .insert-bar,.android-editor .history-tools,
 .android-editor .stage-foot :is(.nav,.tools),.android-editor .canvas-hint {display:none}
-.android-editor .format-row:has(#text-ribbon:disabled) {display:none}
 .android-editor .mat {padding:8px}
-.android-editor #board {max-width:min(100%,calc(max(44px,100cqh - 100px) * var(--ratio,1)))}
-.android-slide-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px}
+.android-editor #board {max-width:min(100%,calc(max(44px,100cqh - 100px - var(--format-height, 48px)) * var(--ratio,1)))}
+.android-slide-actions {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px}
 .android-editor .stage-foot {justify-content:center;height:auto;min-height:0;padding:2px 6px}
 .android-editor #preview-count {margin:0}
 .android-editor .inspector .controls {max-height:none;overflow:visible}
@@ -950,3 +950,13 @@ dialog:has(#collage-picker) {width:min(640px,95vw)}
 .android-option-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .android-option-list button {min-height:44px}
 .android-option-list button[aria-pressed=true] {background:#eef1ff;color:var(--blue)}
+
+.android-editor header {display:grid;grid-template-columns:minmax(0,1fr)}
+.android-editor header .brand {justify-content:center;min-height:30px}
+.android-editor header .top-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;margin:0}
+.android-slide-actions button {overflow-wrap:anywhere;gap:2px}
+.android-slide-actions button .ico {display:none}
+.android-editor #inline-text,.android-editor #inline-text span {-webkit-text-fill-color:transparent}
+#inline-text {user-select:text;-webkit-user-select:text;touch-action:manipulation}
+
+::highlight(picsakk-text-selection) {background-color:rgba(70,115,220,.32)}

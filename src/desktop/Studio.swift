@@ -1,59 +1,21 @@
 import Cocoa
 import WebKit
 
-// AppKit dims an inactive window's controls. Preserve their color cues while
-// leaving mouse tracking, accessibility, and all actions with the native buttons.
-final class InactiveWindowDot: NSView {
-    let color: NSColor
-    init(button: NSButton, color: NSColor) {
-        self.color = color
-        super.init(frame: button.bounds)
-        autoresizingMask = [.width, .height]
-        setAccessibilityElement(false)
-        button.addSubview(self)
-    }
-    required init?(coder: NSCoder) { return nil }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    override func draw(_ dirtyRect: NSRect) {
-        guard window?.isKeyWindow != true else { return }
-        color.setFill()
-        let diameter = min(12, min(bounds.width, bounds.height))
-        NSBezierPath(ovalIn: NSRect(x: bounds.midX - diameter / 2, y: bounds.midY - diameter / 2,
-                                    width: diameter, height: diameter)).fill()
-    }
-}
-
 final class Studio: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKScriptMessageHandlerWithReply, NSWindowDelegate {
     private var window: NSWindow!
     private var web: WKWebView!
     private var entry: URL!
     private var minimizeAfterFullscreen = false
-    private func showNativeControls(_ visible: Bool) {
-        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            window.standardWindowButton(type)?.isHidden = !visible
-        }
-    }
     func windowDidEnterFullScreen(_ notification: Notification) {
-        showNativeControls(false)
         web.evaluateJavaScript("window.carouselFullScreen?.(true)")
     }
     func windowDidExitFullScreen(_ notification: Notification) {
-        showNativeControls(true)
         web.evaluateJavaScript("window.carouselFullScreen?.(false)")
         if minimizeAfterFullscreen {
             minimizeAfterFullscreen = false
             window.miniaturize(nil)
         }
     }
-    private var windowDots: [InactiveWindowDot] = []
-
-    func windowDidBecomeKey(_ notification: Notification) { windowDots.forEach { $0.needsDisplay = true } }
-    func windowDidResignKey(_ notification: Notification) { windowDots.forEach { $0.needsDisplay = true } }
-    func window(_ window: NSWindow, willUseFullScreenPresentationOptions options: NSApplication.PresentationOptions) -> NSApplication.PresentationOptions {
-        options.subtracting(.autoHideToolbar)
-    }
-
-
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -86,13 +48,6 @@ final class Studio: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationD
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.titleVisibility = .visible
         window.titlebarAppearsTransparent = false
-        let lights: [(NSWindow.ButtonType, NSColor)] = [(.closeButton, .systemRed), (.miniaturizeButton, .systemYellow), (.zoomButton, .systemGreen)]
-        for (type, color) in lights {
-            if let button = window.standardWindowButton(type) {
-                button.isHidden = false
-                windowDots.append(InactiveWindowDot(button: button, color: color))
-            }
-        }
         window.title = "Picsakk"
         window.minSize = NSSize(width: 520, height: 480)
         window.contentView = web

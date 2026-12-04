@@ -31,6 +31,7 @@ export function transformSelection(items, before, page, pivot, {dx=0, dy=0, scal
   frames.forEach((f,i) => {
     f.x += shiftX; f.y += shiftY;
     Object.assign(items[i], f);
+    if (before[i].runs && scale!==1) items[i].runs = before[i].runs.map(r=>r.size ? {...r,size:r.size*scale} : r);
     if (items[i].type === 'text' && before[i].size) items[i].size = +(before[i].size * scale).toFixed(4);
   });
   return true;
@@ -123,7 +124,7 @@ export function attachGroupGestures({layer, available, keys, select, allBoxes, e
     const modified=e.ctrlKey || e.metaKey || e.shiftKey;
     let key=hit && (/^\d+$/.test(hit.dataset.key)?Number(hit.dataset.key):hit.dataset.key);
     if (e.target.closest('#inline-frame')) {
-      if (!modified && !mode) return;
+      if (!mode) return;
       key=keys()[0];
     }
     const hasKey=key!=null;

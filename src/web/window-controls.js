@@ -1,22 +1,27 @@
 import {nativeApp, nativeCall} from './save.js';
 
 export function attachWindowControls(flushDraft, report) {
-  if (nativeApp === 'Android') return;
   const header = document.querySelector('header'), main = document.querySelector('main');
   const controls = document.getElementById('window-controls');
+  if (nativeApp === 'Android' || nativeApp === 'macOS') {
+    controls.remove();
+    if (nativeApp === 'macOS') {
+      const expanded = on => document.body.classList.toggle('expanded-editor', on);
+      window.carouselFullScreen = expanded;
+      nativeCall('windowState').then(expanded).catch(report);
+    }
+    return;
+  }
   const close = document.getElementById('mac-close'), minimize = document.getElementById('mac-min');
   const expand = document.getElementById('mac-zoom'), resume = document.getElementById('resume-editor');
-  const macDesktop = nativeApp === 'macOS' ||
-      (!nativeApp && /^Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2);
+  const macBrowser = !nativeApp && /^Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2;
 
   function label(button, text) {
     button.title = text;
     button.setAttribute('aria-label', text);
   }
   function expanded(on) {
-    // AppKit and Mac browsers supply the windowed traffic lights. In native
-    // full screen AppKit hides its group and hands the actions to the header.
-    controls.hidden = macDesktop && !(nativeApp === 'macOS' && on);
+    controls.hidden = macBrowser;
     document.body.classList.toggle('expanded-editor', on);
     label(expand, on ? 'Restore window size' : 'Expand window');
     expand.setAttribute('aria-pressed', String(on));
