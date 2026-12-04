@@ -628,7 +628,7 @@ dialog p {
 #text-ribbon input[type=number] {width:4rem;padding-inline:5px}
 #text-ribbon .ico {width:18px;height:18px}
 .type-toggles,.ribbon-spacing {display:inline-flex;align-items:center;gap:2px}
-.type-toggles button[aria-pressed=true] {background:#e5e9ff;color:#2937a0;border-color:#94a1e9}
+.type-toggles button[aria-pressed=true],#text-actions button[aria-pressed=true] {background:#e5e9ff;color:#2937a0;border-color:#94a1e9}
 .ribbon-color {position:relative;display:grid;justify-items:center;align-content:center;width:32px;height:32px;border:1px solid var(--line);border-radius:6px;font:600 16px/1 sans-serif}
 #text-ribbon .ribbon-color input {width:20px;height:6px;border:0;padding:0;cursor:pointer}
 .ribbon-color input::-webkit-color-swatch-wrapper {padding:0}
@@ -842,11 +842,11 @@ body.expanded-editor #board {max-width:min(100%, calc(76dvh * var(--ratio, 1)))}
 .hit.text-hit .resize-grip.sw {left:0;bottom:0;transform:translate(-50%,50%)}
 .hit.text-hit .resize-grip.se {right:0;bottom:0;transform:translate(50%,50%)}
 #inline-frame {position:absolute;overflow:hidden;z-index:5}
-#text-clipboard {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-#text-clipboard button {min-width:0;min-height:36px;padding:4px 2px;font-size:.8rem}
-#text-clipboard [role=status]:empty {display:none}
-#text-clipboard [role=status] {grid-column:1/-1;font-size:.85rem;color:var(--muted)}
-@media (pointer:coarse) {#text-clipboard button {min-height:44px}}
+#text-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#text-actions button {min-width:0;overflow-wrap:anywhere;min-height:36px;padding:4px 2px;font-size:.8rem}
+#text-actions [role=status]:empty {display:none}
+#text-actions [role=status] {grid-column:1/-1;font-size:.85rem;color:var(--muted)}
+@media (pointer:coarse) {#text-actions button {min-height:44px}}
 #inline-text {inset:0;width:100%;height:100%}
 /* The canvas paints the letters. This layer supplies Android's keyboard, caret and selection. */
 #inline-text {
@@ -935,7 +935,6 @@ main:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
 .android-editor .android-slide-actions {order:-1}
 .android-editor #text-ribbon {width:100%;min-width:0;flex-wrap:wrap}
 .android-editor #text-ribbon select {width:min(8rem,100%)}
-#text-position button {flex:1;min-width:0;padding-inline:4px}
 .android-editor .stage-foot {order:1}
 .android-editor .stage-head,.android-editor .insert-bar,.android-editor .history-tools,
 .android-editor .stage-foot :is(.nav,.tools),.android-editor .canvas-hint {display:none}

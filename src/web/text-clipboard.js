@@ -1,6 +1,6 @@
 import {nativeApp, nativeCall} from './save.js';
 
-export function attachTextClipboard(editor, toolbar, enterEditor, leaveEditor) {
+export function attachTextClipboard(editor, toolbar, enterEditor) {
   const textarea = editor.tagName === 'TEXTAREA';
   const notice = toolbar.querySelector('[role=status]');
   let saved = null, session = 0, pending = false;
@@ -59,12 +59,9 @@ export function attachTextClipboard(editor, toolbar, enterEditor, leaveEditor) {
   document.addEventListener('selectionchange', remember);
   editor.addEventListener('select', remember);
   toolbar.onpointerdown = e => {
-    if (!e.target.closest('button')) return;
+    if (!e.target.closest('[data-clip]')) return;
     remember();
     e.preventDefault(); // Keep the keyboard and text selection while tapping a command.
-  };
-  toolbar.onfocusout = e => {
-    if (e.relatedTarget !== editor && !toolbar.contains(e.relatedTarget)) leaveEditor();
   };
   editor.addEventListener('keydown', e => {
     if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {

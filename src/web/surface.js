@@ -96,14 +96,12 @@ export function attachSurface(
   }
   const layer = $('hit-layer'), editor = $('inline-text');
   const editorFrame = $('inline-frame');
-  const clipboardBar = $('text-clipboard');
-  const clipboard = attachTextClipboard(editor, clipboardBar, () => startText(editableKey(selected)), () => {
-    endEdit();
-    drawHits();
-  });
+  const textActions = $('text-actions');
+  const clipboardButtons = textActions.querySelectorAll('[data-clip]');
+  const clipboard = attachTextClipboard(editor, textActions, () => startText(editableKey(selected)));
   const ribbon = $('text-ribbon');
-  const positionGroup = $('text-position'), positionButtons = positionGroup.querySelectorAll('[data-position]');
-  const formatGroups = [ribbon,positionGroup];
+  const positionButtons = textActions.querySelectorAll('[data-position]');
+  const formatGroups = [ribbon,textActions];
   const inFormatControls = node => formatGroups.some(group=>group.contains(node));
   const toggles = ribbon.querySelectorAll('[data-toggle]');
   const alignButtons = ribbon.querySelectorAll('[data-align]');
@@ -228,8 +226,8 @@ export function attachSurface(
       remove.lastChild.textContent = grouped ? 'Delete ' + multi.length + ' objects' : el?.cellId ? 'Delete photo' : 'Delete object';
       remove.title = remove.lastChild.textContent + ' (Delete or Backspace)';
     }
-    clipboardBar.hidden = !isText || grouped;
-    positionGroup.hidden = !isText;
+    textActions.hidden = !isText;
+    for (const button of clipboardButtons) button.hidden = grouped;
     ribbon.disabled = !isText;
     if (ribbon.disabled) showExtraFormat(false);
     $('selection-pane').hidden = !el || !!collageEditor;
@@ -486,7 +484,7 @@ export function attachSurface(
     edited(editor);
   };
   editor.onblur = e => {
-    if (formatting || inFormatControls(e.relatedTarget) || clipboardBar.contains(e.relatedTarget)) return;
+    if (formatting || inFormatControls(e.relatedTarget)) return;
     endEdit();
     drawHits();
   };
@@ -501,13 +499,13 @@ export function attachSurface(
     group.addEventListener('pointerdown',pinSelection,true);
     group.addEventListener('focusin',pinSelection);
     group.addEventListener('focusout', e => {
-      if (e.relatedTarget && !inFormatControls(e.relatedTarget) && e.relatedTarget!==editor && !clipboardBar.contains(e.relatedTarget)) {
+      if (e.relatedTarget && !inFormatControls(e.relatedTarget) && e.relatedTarget!==editor) {
         endEdit(); drawHits();
       }
     });
   }
   document.addEventListener('pointerdown', e => {
-    if (inFormatControls(e.target) || editor.contains(e.target) || clipboardBar.contains(e.target)) return;
+    if (inFormatControls(e.target) || editor.contains(e.target)) return;
     if (formatting) {endEdit();drawHits();}
   },true);
   editor.onkeydown = e => {
