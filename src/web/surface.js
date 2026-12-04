@@ -814,8 +814,10 @@ export function attachSurface(
   }
   moreFormat.onclick = () => showExtraFormat(extraFormat.hidden);
   $('slide-settings').onclick = () => {
+    const close = isAndroid && !$('inspector').hidden && !$('settings-tabs').hidden;
     select(null);
-    showInspector(true);
+    showInspector(!close);
+    if (isAndroid && !close) $('inspector').scrollIntoView({block: 'nearest'});
   };
   $('close-settings').onclick = () => {
     endCollage();

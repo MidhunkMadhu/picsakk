@@ -651,16 +651,52 @@ $('compose').onclick = () => {
   };
 };
 $('export').onclick = () => showExport(project, index, dialog, status);
+function attachAndroidSlideTools() {
+  const stage = document.querySelector('.stage');
+  const row = document.createElement('div');
+  row.className = 'android-slide-actions';
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', 'Slide actions');
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.textContent = 'Options';
+  more.setAttribute('aria-haspopup', 'dialog');
+  more.setAttribute('aria-controls', 'dialog');
+  row.append($('insert-text'), $('slide-settings'), more);
+  stage.querySelector('.mat').after(row);
+  stage.querySelector('.stage-foot').append($('preview-count'));
+
+  more.onclick = () => {
+    dialog('Options', '<div class="android-option-list"></div>');
+    const list = $('dialog-body').firstElementChild;
+    const commands = stage.querySelectorAll('.stage-head button, .insert-bar button, .history-tools button, .stage-foot button');
+    for (const command of [...commands, $('add')]) {
+      if (command.hidden || getComputedStyle(command).display === 'none') continue;
+      const button = document.createElement('button');
+      button.textContent = command.getAttribute('aria-label') || command.textContent.trim();
+      button.disabled = command.disabled;
+      if (command.hasAttribute('aria-pressed'))
+        button.setAttribute('aria-pressed', command.getAttribute('aria-pressed'));
+      button.onclick = () => {
+        $('dialog').close();
+        command.click();
+      };
+      list.append(button);
+    }
+  };
+}
+
 if (nativeApp === 'Android') {
   document.body.classList.add('android-editor');
+  attachAndroidSlideTools();
   const modal = $('dialog'), editor = $('android-inline-text'), deleteObject = $('layer-delete');
-  const multiSelect = $('multi-select');
+  const multiSelect = $('multi-select'), inspector = $('inspector');
   const updateBack = () => window.CarouselAndroid.setEditorBackEnabled(
-      modal.open || !editor.hidden || !deleteObject.hidden || multiSelect.getAttribute('aria-pressed') === 'true');
+      modal.open || !inspector.hidden || !editor.hidden || !deleteObject.hidden || multiSelect.getAttribute('aria-pressed') === 'true');
   const observer = new MutationObserver(updateBack);
   observer.observe(multiSelect, {attributes:true, attributeFilter:['aria-pressed']});
   observer.observe(modal, {attributes: true, attributeFilter: ['open']});
-  for (const control of [editor, deleteObject])
+  for (const control of [editor, deleteObject, inspector])
     observer.observe(control, {attributes: true, attributeFilter: ['hidden']});
   updateBack();
   window.carouselBack = () => {
@@ -671,6 +707,9 @@ if (nativeApp === 'Android') {
     } else if (!deleteObject.hidden || multiSelect.getAttribute('aria-pressed') === 'true') {
       surface.reset();
       surface.drawHits();
+      $('close-settings').click();
+    } else if (!inspector.hidden) {
+      $('close-settings').click();
     }
   };
 }

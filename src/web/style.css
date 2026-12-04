@@ -910,3 +910,43 @@ dialog:has(#collage-picker) {width:min(640px,95vw)}
 #multi-select[aria-pressed=true] {background:#eef1ff;color:var(--blue);border-color:#94a1e9}
 .stage:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
 .group-move {position:absolute;bottom:-27px;left:50%;transform:translateX(-50%);pointer-events:auto;background:white;border:1px solid #354cdd;color:#354cdd;border-radius:4px;padding:1px 5px;cursor:move;touch-action:none}
+
+/* The native Android editor reserves the first screen for the slide. */
+.android-editor {height:100dvh;display:flex;flex-direction:column}
+.android-editor header {flex:none;position:static;flex-wrap:nowrap;gap:6px;min-height:44px;padding:4px 8px}
+.android-editor .top-actions {width:auto;flex-wrap:nowrap;padding:0}
+.android-editor #project span {display:inline}
+@media (max-width:520px) {
+  .android-editor header .brand {display:none}
+  .android-editor .top-actions {display:grid;grid-template-columns:auto 1fr auto;width:100%;margin:0}
+}
+.android-editor main {display:flex;flex-direction:column;flex:1;min-height:0;width:100%;margin:0 auto;padding:4px 6px}
+.android-editor .document-head {flex:none;margin-bottom:4px}
+.android-editor .document-head .format {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:none;gap:5px}
+.android-editor .format > .ico,.android-editor #format-size {display:none}
+.android-editor .format button,.android-slide-actions button {min-width:0;min-height:44px;padding:4px;font-size:.84rem;line-height:1.15}
+.android-editor .workspace {
+  flex:1;min-height:0;container-type:size;align-content:start;grid-auto-rows:max-content;gap:4px;
+  overflow:auto;overscroll-behavior:contain;
+}
+.android-editor .workspace.slides-hidden:has(#slide-rail[hidden]) {grid-template-columns:minmax(0,1fr);grid-template-areas:"canvas" "properties"}
+.android-editor .workspace:not(.slides-hidden) {grid-template-areas:"slides canvas" "slides properties";grid-template-columns:clamp(54px,13vw,130px) minmax(0,1fr)}
+.android-editor #slides {max-height:calc(100cqh - 80px)}
+.android-editor .stage {display:flex;flex-direction:column}
+.android-editor .stage > .mat {order:-2}
+.android-editor .android-slide-actions {order:-1}
+.android-editor .stage-foot {order:1}
+.android-editor .stage-head,.android-editor .insert-bar,.android-editor .history-tools,
+.android-editor .stage-foot :is(.nav,.tools),.android-editor .canvas-hint {display:none}
+.android-editor .format-row:has(#text-ribbon:disabled) {display:none}
+.android-editor .mat {padding:8px}
+.android-editor #board {max-width:min(100%,calc(max(44px,100cqh - 100px) * var(--ratio,1)))}
+.android-slide-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px}
+.android-editor .stage-foot {justify-content:center;height:auto;min-height:0;padding:2px 6px}
+.android-editor #preview-count {margin:0}
+.android-editor .inspector .controls {max-height:none;overflow:visible}
+.android-editor #status {flex:none;margin-top:3px}
+.android-editor #status:empty {display:none}
+.android-option-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.android-option-list button {min-height:44px}
+.android-option-list button[aria-pressed=true] {background:#eef1ff;color:var(--blue)}
