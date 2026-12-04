@@ -8,7 +8,7 @@ import re
 import zipfile
 
 root = Path(__file__).resolve().parents[1]
-dist = root / "dist"
+dist = root / "web"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 out = parser.parse_args().output.resolve()

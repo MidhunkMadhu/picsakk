@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as work:
     linux.mkdir()
     for name in ["launch.sh", "install.sh", "linux_studio.py"]:
         shutil.copy2(root / "desktop" / name, linux / name)
-    shutil.copyfile(root / "dist/icons/icon-512.png", linux / "icon.png")
+    shutil.copyfile(root / "web/icons/icon-512.png", linux / "icon.png")
     shutil.copyfile(portable, linux / "Studio.html")
     with tarfile.open(out / "Picsakk-Linux.tar.gz", "w:gz") as archive:
         archive.add(linux, arcname=linux.name)

@@ -1,24 +1,14 @@
 # Picsakk
 
-Make carousel posts for Instagram, LinkedIn and more in Malayalam, English and 8 other Indian languages. Paste your text, and Picsakk turns it into slides you can download as images. It's free and needs no account.
+Make carousel posts for Instagram, LinkedIn and more in English and Indian languages. Paste your text, and Picsakk turns it into slides you can save as images. It's free, has no ads and needs no account.
 
-## ▶ Use it online
+## ▶ Open Picsakk
 
 **https://midhunkmadhu.github.io/picsakk/**
 
-It works on phone and computer, and it keeps working without internet after your first visit.
+Works on phone and computer, right in the browser. After your first visit it keeps working without internet.
 
-## What it can do
-
-- Write in English, Malayalam, Tamil, Kannada, Hindi, Telugu, Bengali, Marathi, Gujarati and Urdu
-- Choose from many built-in fonts
-- Paste long text and have it split into slides automatically
-- Add text, images, stickers, backgrounds and your signature or logo
-- Make square, portrait, story or landscape slides
-- Download the slides as high-quality PNG images
-- Save your project and continue later
-
-## ⬇ Download the app
+## ⬇ Install the app
 
 | | Download | How to install |
 | --- | --- | --- |
@@ -28,31 +18,14 @@ It works on phone and computer, and it keeps working without internet after your
 
 All downloads are also on the [Releases page](https://github.com/MidhunkMadhu/picsakk/releases/latest).
 
-## How to use
+## ✍ How to use
 
-1. Open the website.
-2. Pick your **language** from the top menu.
-3. Click **Auto carousel maker**, paste your text, and click **Make carousel**.
-   Use `---` on its own line to start a new slide.
-4. Click a slide to edit it. You can add text, images, stickers, a background or your signature.
-5. Click **Export PNGs** to download your slides.
-   On Android, the pictures go to the usual save location. Tick **Choose another folder…** to pick a different one.
-6. To keep working later, use **Project options → Save project**.
+1. **Write your text.** Tap **Auto carousel maker**, paste your text, and tap **Make carousel**. Leave a blank line between paragraphs, or put `---` on its own line to start a new slide.
+2. **Choose a language and font.** Open **Slide settings** and pick the language and typeface. Fonts for every supported script are built in.
+3. **Design your slides.** Add text, images, collages, stickers, a background or your signature. Select several objects to move, resize or style them together.
+4. **Save the pictures.** Tap **Export PNGs**. On Android they go to the usual save location; tick **Choose another folder…** to pick a different place.
+5. **Continue later.** Use **Project options → Save project**, then **Open project…** next time.
 
 ## Source code
 
-The full source code is in this repository:
-
-- `dist/` – the web app (this is also what runs on the website)
-- `android/` – the Android app
-- `desktop/` – the Mac and Linux apps
-- `scripts/` – build scripts
-
-Build the web and desktop packages with:
-
-```sh
-python3 scripts/build-web.py ../Releases
-python3 scripts/build-desktop.py ../Releases
-```
-
-The website is published automatically by GitHub Pages whenever `dist/` changes on `main`.
+Everything is in [`src/`](src): the web app (`web/`, which is also the website), the Android app, the Mac and Linux apps, and the build scripts.

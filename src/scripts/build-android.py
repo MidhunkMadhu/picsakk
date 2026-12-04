@@ -23,7 +23,7 @@ out = args.output.resolve()
 jdk = args.jdk.resolve() / "bin"
 tools = args.tools.resolve()
 jar = args.platform.resolve()
-keydir = root / ".android-local"
+keydir = root.parent / ".android-local"  # signing keys stay at the repository root, never committed
 keydir.mkdir(mode=0o700, exist_ok=True)
 key = keydir / "development.p12"
 def run(*parts):
@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory() as work:
     tmp = Path(work)
     for name in ("classes", "dex", "res/drawable-nodpi", "assets"):
         (tmp / name).mkdir(parents=True)
-    shutil.copyfile(root / "dist/icons/icon-192.png", tmp / "res/drawable-nodpi/icon.png")
+    shutil.copyfile(root / "web/icons/icon-192.png", tmp / "res/drawable-nodpi/icon.png")
     shutil.copyfile(out / "Picsakk.html", tmp / "assets/Studio.html")
     run(jdk / "javac", "-encoding", "UTF-8", "--release", "8", "-classpath", jar,
         "-d", tmp / "classes", *sorted((root / "android/src").rglob("*.java")))
