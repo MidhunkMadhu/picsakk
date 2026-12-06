@@ -1,3 +1,5 @@
+import {makePdf} from './pdf.js';
+import {makePowerPoint} from './powerpoint.js';
 import {attachWindowControls} from './window-controls.js';
 import {pageSize, resizePage, setPreviewSize} from './dimensions.js';
 import {readDraft, writeDraft} from './draft.js';
@@ -237,14 +239,26 @@ function deleteSlide(slide) {
 function slideActions(slide) {
   const at = project.slides.indexOf(slide);
   if (at < 0 || $('dialog').open) return;
-  dialog('Slide ' + (at + 1), '<button id="delete-thumbnail">Delete slide</button>');
-  const remove = $('delete-thumbnail');
-  remove.disabled = project.slides.length === 1;
-  remove.onclick = () => {
-    $('dialog').close();
-    deleteSlide(slide);
-    if (!slideRail.hidden) $('slides').children[index]?.focus({preventScroll:true});
-  };
+  dialog('Slide ' + (at + 1), '');
+  const actions = [
+    ['Insert slide after', () => insertAfter(at)],
+    ['Duplicate slide', () => insertAfter(at, true)],
+    ['Move slide up', () => moveSlide(at, at - 1), at === 0],
+    ['Move slide down', () => moveSlide(at, at + 1), at === project.slides.length - 1],
+    ['Delete slide', () => deleteSlide(slide), project.slides.length === 1]
+  ];
+  for (const [label, action, disabled] of actions) {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.disabled = !!disabled;
+    button.onclick = () => {
+      $('dialog').close();
+      action();
+      thumbnails.children[index]?.focus();
+    };
+    $('dialog-body').append(button);
+  }
+  $('dialog-body').firstElementChild.focus();
 }
 const thumbnails = $('slides');
 let thumbnailHold = null;
@@ -277,7 +291,7 @@ function rail() {
     const caption = slide.title || slide.text || slide.elements.find(el => el.type === 'text')?.text || '';
     b.setAttribute('aria-label', 'Slide ' + (i + 1) + (caption ? ' ' + caption.slice(0, 70) : ''));
     b.setAttribute('aria-current', String(i === index));
-    b.title = 'Select slide. Right-click or long-press for slide actions. Alt + arrow keys to reorder.';
+    b.title = 'Right-click or long-press for slide actions. Up and Down select a slide. Alt + arrow keys reorder.';
     b.setAttribute('aria-haspopup', 'dialog');
     const n = document.createElement('span');
     n.textContent = pad(i + 1);
@@ -285,7 +299,11 @@ function rail() {
     setPreviewSize(c, slide, 216);
 
     b.append(n, c);
-    b.onclick = () => { if (!$('dialog').open) selectSlide(i); };
+    b.onclick = () => {
+      if ($('dialog').open) return;
+      selectSlide(i);
+      thumbnails.children[i].focus({preventScroll:true});
+    };
     b.oncontextmenu = e => {
       e.preventDefault();
       cancelThumbnailHold();
@@ -311,11 +329,15 @@ function rail() {
         slideActions(slide);
         return;
       }
-      if (e.altKey && ['ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight'].includes(e.key)) {
-        e.preventDefault();
-        moveSlide(i, i + (['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 1));
-        $('slides').children[index].focus();
-      }
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+      if (!vertical && !(e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key))) return;
+      e.preventDefault();
+      const next = i + (['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 1);
+      if (next < 0 || next >= project.slides.length) return;
+      if (e.altKey) moveSlide(i, next);
+      else selectSlide(next);
+      thumbnails.children[next].focus();
     };
     return b;
   }));
@@ -390,22 +412,25 @@ for (const id of styleFields) {
 }
 $('prev').onclick = () => selectSlide(index - 1);
 $('next').onclick = () => selectSlide(index + 1);
-function insert(slide) {
-  project.slides.splice(index + 1, 0, slide);
+function insertAfter(at, duplicate = false) {
+  const source = project.slides[at];
+  const slide = duplicate ? structuredClone(source) : {
+    width:source.width, height:source.height, lang:source.lang, style:{...source.style},
+    title:'', text:'', image:'', elements:[]
+  };
+  project.slides.splice(at + 1, 0, slide);
   changed();
-  selectSlide(index + 1);
+  selectSlide(at + 1);
 }
-$('add').onclick = () =>
-    insert({...current(), startPercent: undefined, text: '', title: '', image: '', elements: [], style: {...current().style}});
-$('duplicate').onclick = () => insert(structuredClone(current()));
+$('add').onclick = () => insertAfter(index);
+$('duplicate').onclick = () => insertAfter(index, true);
 $('delete').onclick = () => {
   if (project.slides.length > 1 && confirm('Delete this slide?')) deleteSlide(current());
 };
 $('apply').onclick = () => {
   if (!confirm('Apply this slide’s appearance to every slide?')) return;
-  for (const s of project.slides) {
-    for (const key of [...styleFields, 'background', 'backgroundImage', 'background_preset', 'photoZoom', 'photoPanX', 'photoPanY']) s.style[key] = current().style[key];
-  }
+  const style = current().style;
+  for (const slide of project.slides) slide.style = {...style};
   changed();
   render(true);
 };
@@ -440,6 +465,49 @@ async function saveProject(choose = false) {
   } finally {
     await writer?.end?.();
   }
+}
+function documentExport(format) {
+  const powerpoint = format === 'pptx';
+  const label = powerpoint ? 'PowerPoint' : 'PDF';
+  const options = powerpoint ? '<label>Slide contents<select id="document-layout"><option value="editable">Editable text</option><option value="image">Exact appearance</option></select></label>' : '';
+  dialog('Save as ' + label, options +
+      '<p id="document-help"></p><label class="check" id="document-folder"><input type="checkbox" id="document-choose">Choose another folder…</label>' +
+      '<button class="primary" id="document-save">Save ' + label + '</button><p id="document-status" role="status"></p>');
+  const layout = $('document-layout');
+  function help() {
+    $('document-help').textContent = layout?.value === 'editable' ?
+        'Text boxes can be edited in PowerPoint. Fonts and text effects may look different there.' :
+        'Each slide is saved as a full-resolution image on its own page.';
+  }
+  help();
+  if (layout) layout.onchange = help;
+  $('document-folder').hidden = !canPickFolder;
+  $('document-save').onclick = async () => {
+    const modal = $('dialog'), info = $('document-status'), choose = $('document-choose').checked;
+    const controls = [...modal.querySelectorAll('button,input,select')];
+    const outside = modal.onclick, cancel = modal.oncancel;
+    const name = safeName(project.name), snapshot = projectSnapshot();
+    controls.forEach(control => control.disabled = true);
+    modal.onclick = null;
+    modal.oncancel = event => event.preventDefault();
+    let writer;
+    try {
+      writer = await destination(name, format, choose);
+      const progress = (at, total) => info.textContent = 'Preparing slide ' + at + ' of ' + total + '…';
+      const blob = powerpoint ? await makePowerPoint(snapshot, progress, layout.value === 'editable') :
+          await makePdf(snapshot, progress);
+      await writer.write(name + '.' + format, blob);
+      status('Saved ' + label + ' to ' + writer.location + '.');
+      modal.close();
+    } catch (error) {
+      info.textContent = error.name === 'AbortError' ? 'Save canceled.' : error.message;
+    } finally {
+      try { await writer?.end?.(); } catch (error) { report(error); }
+      controls.forEach(control => control.disabled = false);
+      modal.onclick = outside;
+      modal.oncancel = cancel;
+    }
+  };
 }
 const sizeFields = `
   <label>Slide format<select id="size-preset">
@@ -510,7 +578,7 @@ window.carouselNewProject = () => {
 $('project').onclick = () => {
   dialog(
       projectMenuLabel,
-      '<button id="new-project">New project…</button><button id="open-json">Open project…</button><button id="save-json">Save project</button><button id="save-as">Save project to another folder…</button><label>Preview quality<select id="preview-quality" aria-describedby="quality-help"><option value="fast">Fast</option><option value="balanced">Balanced</option><option value="high">High</option></select></label><p id="quality-help">Fast draws fewer pixels while editing. Choose PNG resolution when you export.</p><button id="credits">Font credits</button><div class="dialog-actions"><button id="earlier">Move slide earlier</button><button id="later">Move slide later</button></div><p id="project-info"></p>');
+      '<button id="new-project">New project…</button><button id="open-json">Open project…</button><button id="save-json">Save project</button><button id="save-as">Save project to another folder…</button><button id="save-pptx">Save as PowerPoint…</button><button id="save-pdf">Save as PDF…</button><label>Preview quality<select id="preview-quality" aria-describedby="quality-help"><option value="fast">Fast</option><option value="balanced">Balanced</option><option value="high">High</option></select></label><p id="quality-help">Fast draws fewer pixels while editing. Choose PNG resolution when you export.</p><button id="credits">Font credits</button><div class="dialog-actions"><button id="earlier">Move slide earlier</button><button id="later">Move slide later</button></div><p id="project-info"></p>');
   const quality = $('preview-quality');
   quality.value = previewQuality;
   quality.onchange = () => {
@@ -525,6 +593,8 @@ $('project').onclick = () => {
   };
   $('project-info').textContent =
       'Drafts save on this device. Save a JSON copy to continue on another device.';
+  $('save-pptx').onclick = () => documentExport('pptx');
+  $('save-pdf').onclick = () => documentExport('pdf');
   $('open-json').onclick = () => $('project-file').click();
   $('new-project').onclick = newProject;
   $('save-as').hidden = !canPickFolder;
@@ -641,13 +711,13 @@ $('font-file').onchange = async e => {
 $('compose').onclick = () => {
   dialog(
       'Auto carousel maker',
-      '<label>Full text<textarea id="source" rows="9" dir="auto"></textarea></label><p>Separate paragraphs with a blank line. Short paragraphs share a slide with a blank line between them. Longer text continues on the next slide. Use --- on its own line for a slide break.</p><label class="check"><input type="checkbox" id="separate">One paragraph per slide</label><div class="pair"><label>Text size<input id="auto-size" type="number" min="16" max="140" value="42" required></label><label>Max words per slide<input id="auto-words" type="number" min="1" max="120" value="50" required></label></div><label>Start text at (% from top of first slide)<input id="first-start" type="number" min="0" max="100" step="any" placeholder="Default"></label><p>Generation replaces the current slides. You can undo it.</p><button id="generate" class="primary">Replace slides / Make carousel</button><p id="gen-error" role="status"></p>');
+      '<label>Full text<textarea id="source" rows="9" dir="auto"></textarea></label><p>Start each paragraph on a new line. Slides fill to the bottom margin, including lines from the next paragraph when there is room. Use --- on its own line for a slide break.</p><label class="check"><input type="checkbox" id="separate">One paragraph per slide</label><div class="pair"><label>Text size<input id="auto-size" type="number" min="16" max="140" value="42" required></label><label>Word target (optional)<input id="auto-words" type="number" min="1" max="120" placeholder="Fit to slide"></label></div><label>Start text at (% from top of first slide)<input id="first-start" type="number" min="0" max="100" step="any" placeholder="Default"></label><p>Generation replaces the current slides. You can undo it.</p><button id="generate" class="primary">Replace slides / Make carousel</button><p id="gen-error" role="status"></p>');
   $('source').value = project.source;
   $('first-start').value = project.slides[0].startPercent ?? '';
   const generate = $('generate');
   generate.onclick = async () => {
     if (!$('first-start').reportValidity() || !$('auto-size').reportValidity() || !$('auto-words').reportValidity()) return;
-    const maxWords = +$('auto-words').value;
+    const maxWords = $('auto-words').value ? $('auto-words').valueAsNumber : Infinity;
     const source = $('source').value, separate = $('separate').checked,
           template = {...current(), style: {...current().style, size: +$('auto-size').value, autoTypography: true, family: langOf().fonts[0]}};
     if (!source.trim()) {

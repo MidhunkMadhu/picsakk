@@ -62,7 +62,12 @@ export function composite(ctx, opacity, blur, draw) {
   scratch.clearRect(0, 0, w, h);
   scratch.save();
   scratch.scale(w / width, h / height);
-  draw(scratch, sampling);
+  try {
+    draw(scratch, sampling);
+  } catch (error) {
+    buffer = null;
+    throw error;
+  }
   scratch.restore();
   if (blur) blurPixels(scratch, w, h, Math.max(1, Math.round(blur * sampling)));
   ctx.save();

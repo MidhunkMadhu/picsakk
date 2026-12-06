@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Auto-carousel pagination checks</title>
+<pre id="result">Running…</pre>
+<script type="module">
+import {blankProject} from '../src/web/project.js';
+import {fits, paginate, prepare} from '../src/web/render.js';
+
+const result = document.getElementById('result');
+function check(condition, message) {
+  if (!condition) throw Error(message);
+}
+try {
+  const template = blankProject().slides[0];
+  const paragraph = [...Array(50).fill('ഒരു'), 'വരി ഇവിടെ അവസാനിക്കുന്നു.'].join(' ');
+  const next = Array(80).fill('മലയാളം').join(' ') + '.';
+  const source = paragraph + '\n' + next;
+  template.style.autoTypography = true;
+  template.style.size = 42;
+  template.style.paragraph_gap = 53;
+  await prepare({...template, text:source});
+  const pages = paginate(source, template);
+  check(pages[0].text.startsWith(paragraph + '\n\nമലയാളം'), 'Stopped before the next paragraph');
+  check(pages.every(fits), 'Text crossed the bottom margin');
+  check(pages.every(page => page.style.paragraph_gap === 53), 'Paragraph gap changed');
+  const words = text => text.trim().split(/\s+/u).join(' ');
+  check(words(pages.map(page => page.text).join(' ')) === words(source), 'Missing or repeated words');
+  check(paginate(source, template, true)[0].text === paragraph, 'One-paragraph mode mixed paragraphs');
+  check(paginate(paragraph + '\n---\n' + next, template)[0].text === paragraph, 'Manual break lost');
+  check(paginate(source, template, false, 20)[0].text.split(/\s+/u).length === 20, 'Explicit target ignored');
+  result.textContent = 'PASS';
+} catch (error) {
+  result.textContent = 'FAIL: ' + error.message;
+  throw error;
+}
+</script>

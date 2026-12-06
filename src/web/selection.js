@@ -31,7 +31,8 @@ export function transformSelection(items, before, page, pivot, {dx=0, dy=0, scal
   frames.forEach((f,i) => {
     f.x += shiftX; f.y += shiftY;
     Object.assign(items[i], f);
-    if (before[i].runs && scale!==1) items[i].runs = before[i].runs.map(r=>r.size ? {...r,size:r.size*scale} : r);
+    const runs = before[i].runs;
+    if (runs) items[i].runs = scale === 1 ? runs : runs.map(r => r.size ? {...r, size:r.size * scale} : r);
     if (items[i].type === 'text' && before[i].size) items[i].size = +(before[i].size * scale).toFixed(4);
   });
   return true;

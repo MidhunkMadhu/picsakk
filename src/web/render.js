@@ -256,7 +256,7 @@ function richBlock(el) {
   const signature = [el.text,width,el.family,el.size,el.color,el.bold,el.italic,el.underline,el.baseline,
     el.align,el.lineHeight,el.lang,el.autoTypography];
   const cached = richCache.get(el);
-  if (cached?.runs === el.runs && signature.every((v,i)=>v===cached.signature[i])) return cached.block;
+  if (cached && cached.runs === el.runs && signature.every((v,i)=>v===cached.signature[i])) return cached.block;
   const host = document.createElement('div'), base = styledText(el,{});
   host.lang = el.lang;
   host.dir = 'auto';
@@ -387,6 +387,12 @@ export function makeTextEditable(s, key) {
   s.style.signature = '';
   return chosen;
 }
+// Use physical line origins for canvas text. The frame supplies the alignment
+// and the canvas still shapes the complete line in its writing direction.
+function lineLeft(align, width, advance, rtl) {
+  if (align === 'Center') return (width - advance) / 2;
+  return align === 'Right' || (align === 'Justify' && rtl) ? width - advance : 0;
+}
 function drawTextElement(ctx, el, scale, editing) {
   const pad = inset(el), width = Math.max(1, el.w - pad * 2);
   const border = el.borderWidth || 0, edge = border / 2;
@@ -423,14 +429,12 @@ function drawTextElement(ctx, el, scale, editing) {
   ctx.fillStyle = el.color;
   const rtl = languages.find(l => l.id === el.lang)?.dir === 'rtl';
   ctx.direction = rtl ? 'rtl' : 'ltr';
-  ctx.textAlign = el.align === 'Justify' ? (rtl ? 'right' : 'left') : el.align.toLowerCase();
-  const x = ctx.textAlign === 'right' ? width : ctx.textAlign === 'center' ? width / 2 : 0;
+  ctx.textAlign = 'left';
   if (el.shadow === 'Text') shadow();
   for (const r of b.rows) {
     if (r.font) {
       ctx.font = r.font;
       ctx.fillStyle = r.color;
-      ctx.textAlign = 'left';
       write(r.value,r.x);
       if (r.underline) ctx.fillRect(r.x,r.baseline+Math.max(1,r.size*.08),r.width,Math.max(1,r.size*.055));
       continue;
@@ -450,9 +454,9 @@ function drawTextElement(ctx, el, scale, editing) {
     if (justify && !('wordSpacing' in ctx)) {
       const words = r.value.split(/\s+/u), sizes = words.map(w => ctx.measureText(w).width);
       const space = (width - sizes.reduce((a, v) => a + v, 0)) / (words.length - 1);
-      let at = x;
+      let at = rtl ? width : 0;
       words.forEach((w, i) => {
-        write(w, at);
+        write(w, rtl ? at - sizes[i] : at);
         at += (rtl ? -1 : 1) * (sizes[i] + space);
       });
       textWidth = width;
@@ -461,14 +465,11 @@ function drawTextElement(ctx, el, scale, editing) {
         ctx.wordSpacing = Math.max(0, (width - textWidth) / gaps) + 'px';
         textWidth = width;
       }
-      write(r.value, x);
+      write(r.value, lineLeft(el.align, width, textWidth, rtl));
       if ('wordSpacing' in ctx) ctx.wordSpacing = '0px';
     }
     if (el.underline) {
-      ctx.fillRect(
-          ctx.textAlign === 'right'      ? x - textWidth :
-              ctx.textAlign === 'center' ? x - textWidth / 2 :
-                                           x,
+      ctx.fillRect(lineLeft(el.align, width, textWidth, rtl),
           r.baseline + Math.max(1, el.size * .08), textWidth, Math.max(1, el.size * .055));
     }
   }
@@ -543,7 +544,17 @@ export function paintBackground(ctx, page, s, picture) {
   });
 }
 
-export function paint(canvas, slide, index, total, assets, editingText = null) {
+export function paint(canvas, slide, index, total, assets, editingText = null, omitFlowText = false) {
+  try {
+    paintSlide(canvas, slide, index, total, assets, editingText, omitFlowText);
+  } catch (error) {
+    // A failed layer may leave translations and clipping on the saved state stack.
+    // Reset the bitmap and context before the next preview reuses this canvas.
+    canvas.width = canvas.width;
+    throw error;
+  }
+}
+function paintSlide(canvas, slide, index, total, assets, editingText, omitFlowText) {
   const img = assets?.base;
   canvas.lang = slide.lang;
   const ctx = canvas.getContext('2d'), s = slide.style, g = geometry(slide);
@@ -571,10 +582,7 @@ export function paint(canvas, slide, index, total, assets, editingText = null) {
     if (b.font) ctx.font = b.font;
     ctx.fillStyle = color;
     ctx.direction = rtl ? 'rtl' : 'ltr';
-    ctx.textAlign =
-        ({Left: 'left', Right: 'right', Center: 'center', Justify: rtl ? 'right' : 'left'})[s.align] ||
-        'left';
-    const x = ctx.textAlign === 'center' ? page.w / 2 : ctx.textAlign === 'right' ? page.w - s.margin : s.margin;
+    ctx.textAlign = 'left';
     for (const r of b.rows) {
       const words = r.value.trim().split(/\s+/u);
       if (s.align === 'Justify' && r.justify && words.length > 1) {
@@ -584,23 +592,25 @@ export function paint(canvas, slide, index, total, assets, editingText = null) {
               Math.max(0, (g.width - ctx.measureText(r.value).width) / (r.value.match(/\s/gu) || []).length) +
               'px';
       }
-      ctx.fillText(r.value, x, y + r.baseline);
+      const advance = ctx.measureText(r.value).width;
+      ctx.fillText(r.value, s.margin + lineLeft(s.align, g.width, advance, rtl), y + r.baseline);
       if ('wordSpacing' in ctx) ctx.wordSpacing = '0px';
     }
   };
   ctx.save();
   ctx.beginPath();
-  ctx.rect(s.margin, s.margin, g.width, g.bottom - s.margin);
+  const clipTop = Math.min(s.margin, g.top);
+  ctx.rect(s.margin, clipTop, g.width, g.bottom - clipTop);
   ctx.clip();
   let y = g.top;
-  draw(g.title, y, s.accent);
+  if (!omitFlowText) draw(g.title, y, s.accent);
   y += g.title.height + (g.title.height && g.body.height ? 24 : 0);
   if (img && g.picture) {
     composite(ctx, s.photoOpacity ?? 100, s.photoBlur || 0, photo =>
       drawPhoto(photo, {x:s.margin, y, w:g.width, h:360}, img, photoCrop, false));
     y += g.picture;
   }
-  draw(g.body, y, s.foreground);
+  if (!omitFlowText) draw(g.body, y, s.foreground);
   ctx.restore();
   if (s.numbers || s.signature) {
     const baseline = page.h - s.margin;
@@ -616,7 +626,7 @@ export function paint(canvas, slide, index, total, assets, editingText = null) {
     ctx.font = face(g.names, 23, false);
     ctx.textAlign = 'left';
     ctx.direction = rtl ? 'rtl' : 'ltr';
-    ctx.fillText(s.signature, s.margin, baseline, g.width - (s.numbers ? 113 : 0));
+    if (!omitFlowText) ctx.fillText(s.signature, s.margin, baseline, g.width - (s.numbers ? 113 : 0));
     if (s.numbers) {
       ctx.direction = 'ltr';
       ctx.textAlign = 'right';
@@ -656,9 +666,11 @@ export function paint(canvas, slide, index, total, assets, editingText = null) {
   }
   ctx.restore();
 }
-export function paginate(source, template, separate = false, maxWords = 50, firstStart = NaN) {
+export function paginate(source, template, separate = false, maxWords = Infinity, firstStart = NaN) {
   const slides = [];
-  const style = {...template.style, paragraph_gap: Math.ceil(template.style.size * template.style.line_height)};
+  const sentences = new Intl.Segmenter(template.lang, {granularity:'sentence'});
+  const shortTail = Math.min(3, Math.max(1, Math.floor(maxWords / 10)));
+  const style = template.style;
   const make = text => {
     const lang = detectLanguage(text, template.lang);
     const align = ['Center','Justify'].includes(style.align) ? style.align : (lang.dir === 'rtl' ? 'Right' : 'Left');
@@ -669,7 +681,7 @@ export function paginate(source, template, separate = false, maxWords = 50, firs
   function fittingPrefix(units, start, prefix) {
     const fitsCount = n => {
       const text = prefix + units.slice(start, start + n).join('').trimEnd();
-      return (text.match(/\S+/gu) || []).length <= maxWords && fits(make(text));
+      return (!Number.isFinite(maxWords) || (text.match(/\S+/gu) || []).length <= maxWords) && fits(make(text));
     };
     const remaining = units.length - start;
     let low = 0, high = 1;
@@ -683,20 +695,42 @@ export function paginate(source, template, separate = false, maxWords = 50, firs
   }
   for (const section of source.replace(/\r\n?/g, '\n').split(/^[ \t]*---[ \t]*$/m)) {
     let current = '';
-    for (const para of section.trim().split(/\n[ \t]*\n+/).map(p => p.trim()).filter(Boolean)) {
+    for (const para of section.split('\n').map(line => line.trim()).filter(Boolean)) {
       let tokens = para.match(/\S+\s*/gu) || [], start = 0;
+      const lastSentence = sentences.segment(para).containing(para.length - 1);
+      let sentenceStart = (para.slice(0, lastSentence.index).match(/\S+/gu) || []).length;
       while (start < tokens.length) {
         const prefix = current ? current + '\n\n' : '';
-        const count = fittingPrefix(tokens, start, prefix);
+        let count = fittingPrefix(tokens, start, prefix);
         if (!count) {
           if (current) {slides.push(make(current)); current = ''; continue;}
           const [word] = tokens.slice(start, start + 1);
           const parts = Array.from(new Intl.Segmenter(template.lang, {granularity:'grapheme'}).segment(word), g => g.segment);
           if (parts.length === 1 && !slides.length && Number.isFinite(firstStart)) throw Error('There is too little space below the first-slide start. Choose a lower percentage or a smaller text size.');
           if (parts.length === 1) throw Error('A character exceeds this slide. Reduce the font size or margins.');
+          sentenceStart = sentenceStart > start ? sentenceStart - start + parts.length - 1 : sentenceStart - start;
           tokens = [...parts, ...tokens.slice(start + 1)];
           start = 0;
           continue;
+        }
+        const remaining = tokens.length - start - count;
+        if (remaining > 0 && remaining <= shortTail) {
+          const rest = tokens.slice(start).join('').trimEnd();
+          if (fits(make(prefix + rest))) {
+            count += remaining;
+          } else if (sentenceStart >= start && sentenceStart < start + count && (sentenceStart > start || current)) {
+            const ending = tokens.slice(sentenceStart).join('').trimEnd();
+            const before = (prefix + tokens.slice(start, sentenceStart).join('')).trimEnd();
+            if (fits(make(before))) {
+              slides.push(make(before));
+              current = '';
+              start = sentenceStart;
+              if (!fits(make(ending))) continue;
+              if (separate) slides.push(make(ending));
+              else current = ending;
+              break;
+            }
+          }
         }
         current = prefix + tokens.slice(start, start + count).join('').trimEnd();
         start += count;

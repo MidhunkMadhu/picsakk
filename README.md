@@ -20,10 +20,10 @@ All downloads are also on the [Releases page](https://github.com/MidhunkMadhu/pi
 
 ## ✍ How to use
 
-1. **Start with your text.** Tap **Auto carousel maker**, paste your text and tap **Make carousel**. Leave a blank line between paragraphs, or put `---` on its own line to start a new slide. To place a single text box yourself, tap **Add text**.
+1. **Start with your text.** Tap **Auto carousel maker**, paste your text and tap **Make carousel**. Start each paragraph on a new line. The maker fills each slide to its bottom margin, carrying in text from the next paragraph when it fits. Enter an optional word target for shorter slides, or put `---` on its own line to force a new slide. To place a single text box yourself, tap **Add text**.
 2. **Edit text on the slide.** Tap a text box once to select it, then tap inside it again to type. Drag its border to move it, or a corner handle to resize it. Highlight words to give them their own font, size, color, bold, italic, underline, subscript or superscript. Cut, Copy and Paste are there too.
 3. **Design the slide.** Add images, collages, stickers, a background or your signature. **Crop image** opens a frame you can drag to trim a photo. **Slide settings** sets the typeface, alignment, spacing and margins for the whole slide; **Apply style to all slides** copies them to every slide.
-4. **Manage slides.** Tap **Slides** to see all of them, and use the arrows below the slide to move between them. Right-click or long-press a thumbnail to delete a slide. **Undo** and **Redo** fix any mistake.
+4. **Manage slides.** Tap **Slides** to see all of them, and use the arrows below the slide to move between them. Right-click, Control-click on Mac, or long-press a thumbnail to insert a slide after it, duplicate it, move it, or delete it. With a thumbnail focused, use Up and Down to select slides. Hold Alt (Option on Mac) while pressing an arrow key to reorder them. **Undo** and **Redo** fix any mistake.
 5. **Save the pictures.** Tap **Export PNGs** to save every slide as an image. On Android the pictures go to the usual save location; tick **Choose another folder…** to pick a different place.
 6. **Continue later.** Use **Project options → Save project**, then **Open project…** next time.
 
@@ -32,3 +32,5 @@ On Android a few buttons have shorter names: **Settings** (Slide settings), **Fi
 ## Source code
 
 Everything is in [`src/`](src): the web app (`web/`, which is also the website), the Android app, the Mac and Linux apps, and the build scripts.
+
+**PowerPoint and PDF.** Under **Project options** (**File options** on Android), choose **Save as PowerPoint** or **Save as PDF**. PowerPoint offers editable text or an exact slide image. PDF keeps one slide image per page. Save a JSON project to continue editing in Picsakk.

@@ -177,7 +177,8 @@ public final class StudioActivity extends Activity {
     private void openOutput(JSONObject args) throws Exception {
         if (batch == null || partial != null || folderRequest != 0) throw new IOException("Choose a destination first.");
         String filename = name(args.getString("name")), mime = args.getString("mime");
-        if (!(mime.equals("image/png") || mime.equals("application/zip") || mime.equals("application/json")))
+        if (!(mime.equals("image/png") || mime.equals("application/zip") || mime.equals("application/json")
+                || mime.equals("application/pdf") || mime.equals("application/vnd.openxmlformats-officedocument.presentationml.presentation")))
             throw new IOException("Unknown output type.");
         if (mediaStore && Build.VERSION.SDK_INT >= 29) {
             ContentValues row = new ContentValues();

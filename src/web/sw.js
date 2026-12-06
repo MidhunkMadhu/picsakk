@@ -1,4 +1,4 @@
-const cacheName = "picsakk-bc361a5de7ad58b153eb";
+const cacheName = "picsakk-1a600a1971b27fd09df3";
 const assets = [
   "./app.js",
   "./background-editor.js",
@@ -99,6 +99,8 @@ const assets = [
   "./icons/icon-512.png",
   "./index.html",
   "./manifest.webmanifest",
+  "./pdf.js",
+  "./powerpoint.js",
   "./privacy.html",
   "./project.js",
   "./render.js",
@@ -109,6 +111,8 @@ const assets = [
   "./symbols.js",
   "./text-clipboard.js",
   "./text-runs.js",
+  "./vendor/notices.txt",
+  "./vendor/pptxgen.bundle.js",
   "./window-controls.js"
 ];
 self.addEventListener('install', event => {

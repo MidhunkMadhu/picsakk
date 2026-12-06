@@ -59,7 +59,7 @@ with zipfile.ZipFile(out / "Picsakk-Web.zip", "w", zipfile.ZIP_DEFLATED) as arch
 font_urls = {"./" + p.relative_to(dist).as_posix(): data_url(p, "font/woff2") for p in (dist / "fonts").glob("*.woff2")}
 credits = "\n\n".join(p.read_text() for p in sorted((dist / "fonts/licenses").glob("*.txt")))
 modules = []
-for name in ["collage", "dimensions", "font-catalog", "text-runs", "symbols", "backgrounds","effects", "render", "crop-editor", "collage-editor", "background-editor", "project", "save", "draft","brand", "selection", "text-clipboard", "surface", "export-panel", "window-controls", "app"]:
+for name in ["collage", "dimensions", "font-catalog", "text-runs", "symbols", "backgrounds","effects", "render", "crop-editor", "collage-editor", "background-editor", "project", "pdf", "powerpoint", "save", "draft","brand", "selection", "text-clipboard", "surface", "export-panel", "window-controls", "app"]:
     js = (dist / (name + ".js")).read_text()
     js = re.sub(r"import\s*\{([^}]+)\}\s*from\s*'\./([\w-]+)\.js';",
                 lambda m: "const {" + m[1] + "} = module_" + m[2].replace("-", "_") + ";", js)
@@ -74,6 +74,11 @@ html = (dist / "index.html").read_text()
 html = html.replace('<link rel="manifest" href="./manifest.webmanifest">', "")
 html = html.replace('./icons/icon-192.png', data_url(dist / "icons/icon-192.png", "image/png"))
 html = html.replace('<link rel="stylesheet" href="./style.css">', '<style>\n' + (dist / "style.css").read_text() + '\n</style>')
+vendor_path = "vendor/pptxgen.bundle.js"
+vendor = (dist / vendor_path).read_text().replace("</script", "<\\/script")
+notices = (dist / "vendor/notices.txt").read_text()
+html = html.replace(f'<script src="./{vendor_path}"></script>',
+                    "<script>/*" + notices.replace("*/", "* /") + "*/\n" + vendor + "\n</script>")
 html = html.replace('<script type="module" src="./app.js"></script>', '<script type="module">\n' + '\n'.join(modules).replace('</script', '<\\/script') + '\n</script>')
 (out / "Picsakk.html").write_text(html)
 # Keep the former file URL usable for existing browser drafts and bookmarks.
