@@ -758,18 +758,22 @@ function attachAndroidSlideTools() {
   more.setAttribute('aria-haspopup', 'dialog');
   more.setAttribute('aria-controls', 'dialog');
   const settings = $('slide-settings'), photo = $('insert-image');
+  const stickers = document.createElement('button');
+  stickers.id = 'insert-sticker';
+  stickers.type = 'button';
+  stickers.innerHTML = iconMarkup('spark');
+  stickers.setAttribute('aria-haspopup', 'dialog');
+  $('insert-symbol').textContent = 'Symbols';
   settings.innerHTML = iconMarkup('settings');
-  for (const [button, label] of [[settings, 'Settings'], [photo, 'Add photo'], [$('insert-text'), 'Add text'],
+  for (const [button, label] of [[settings, 'Settings'], [photo, 'Add photo'], [stickers, 'Stickers'], [$('insert-text'), 'Add text'],
                                  [$('layer-delete'), 'Delete object'], [$('undo'), 'Undo'], [$('redo'), 'Redo']]) {
     button.replaceChildren(button.querySelector('svg'));
     button.setAttribute('aria-label', label);
     button.title = label;
   }
-  // Keep the photo command in its original Options position as well as on the toolbar.
-  row.append($('insert-text'), settings, $('layer-delete'));
+  $('compose').after($('layer-delete'));
+  row.append($('insert-text'), photo, settings, stickers, more);
   const commands = [...stage.querySelectorAll('.stage-head button, .insert-bar button, .stage-foot .tools button'), $('add')];
-  settings.before(photo);
-  row.append(more);
 
   const formatRow = stage.querySelector('.format-row'), ribbon = $('text-ribbon');
   const alignment = document.createElement('fieldset');

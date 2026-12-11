@@ -922,7 +922,8 @@ main:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
 }
 .android-editor main {display:flex;flex-direction:column;flex:1;min-height:0;width:100%;margin:0 auto;padding:4px 6px}
 .android-editor .document-head {flex:none;margin-bottom:4px}
-.android-editor .document-head .format {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:none;gap:5px}
+.android-editor .document-head .format {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) 44px;width:100%;max-width:none;gap:5px}
+.android-editor .format #layer-delete .ico {display:block;width:20px;height:20px}
 .android-editor .format > .ico,.android-editor #format-size {display:none}
 .android-editor .format button,.android-slide-actions button {min-width:0;min-height:44px;padding:4px;font-size:.84rem;line-height:1.15}
 .android-editor .format button,.android-editor .top-actions button,.android-editor #toggle-slides {min-height:40px}
@@ -962,7 +963,7 @@ main:has(#collage-toolbar) :is(#multi-select,#select-objects) {display:none}
 .android-slide-actions button {flex:1}
 .android-slide-actions button:last-child {min-width:max-content}
 .android-slide-actions button .ico {width:20px;height:20px}
-main:has(#collage-toolbar) .android-slide-actions #insert-image {display:none}
+main:has(#collage-toolbar) .android-slide-actions :is(#insert-image,#insert-sticker) {display:none}
 .android-editor .stage-foot {justify-content:center;height:auto;min-height:0;padding:2px 6px}
 .android-editor .nav {zoom:.9}
 .android-editor .nav button {min-width:44px;min-height:40px}

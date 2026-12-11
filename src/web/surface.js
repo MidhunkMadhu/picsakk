@@ -1061,7 +1061,7 @@ export function attachSurface(
     if (!obj() || drag || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey ||
         e.shiftKey || $('dialog').open || document.querySelector('main').inert) return;
     if (e.target.isContentEditable || e.target.closest?.('input, textarea, select')) return;
-    if (e.target !== document.body && !e.target.closest?.('.stage, #inspector, #text-ribbon')) return;
+    if (e.target !== document.body && !e.target.closest?.('.stage, #inspector, #text-ribbon, #layer-delete')) return;
     e.preventDefault();
     if (!e.repeat) deleteSelectedObject();
   });
@@ -1079,17 +1079,17 @@ export function attachSurface(
       chooseObjects([...targets].map(el=>elements.indexOf(el)));
       edited();
     };
-  $('insert-symbol').onclick = () => {
+  function openLibrary(title, entries) {
     dialog(
-        'Symbols & stickers',
+        title,
         '<div class="pair"><label>Search<input id="library-search" type="search" placeholder="Heart, arrow, music…"></label><label>Category<select id="library-group"></select></label></div><div id="library-grid"></div><p id="library-count" role="status"></p>');
     const group = $('library-group'), search = $('library-search'), grid = $('library-grid');
     group.replaceChildren(
         new Option('All categories', ''),
-        ...[...new Set(library.map(x => x.group))].map(x => new Option(x, x)));
+        ...[...new Set(entries.map(x => x.group))].map(x => new Option(x, x)));
     function refresh() {
       const query = search.value.trim().toLowerCase();
-      const items = library.filter(
+      const items = entries.filter(
           x => (!group.value || x.group === group.value) &&
               [x.name, x.group, x.keywords, x.text].join(' ').toLowerCase().includes(query));
       grid.replaceChildren(...items.map(item => {
@@ -1127,7 +1127,13 @@ export function attachSurface(
     search.oninput = group.onchange = refresh;
     refresh();
     search.focus();
-  };
+  }
+  if (isAndroid) {
+    $('insert-symbol').onclick = () => openLibrary('Symbols', library.filter(item => item.text));
+    $('insert-sticker').onclick = () => openLibrary('Stickers', library.filter(item => item.vector));
+  } else {
+    $('insert-symbol').onclick = () => openLibrary('Symbols & stickers', library);
+  }
   new ResizeObserver(drawHits).observe(layer);
   return {reset, drawHits, inspector, get editingText() { return inline; }};
 }

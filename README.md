@@ -27,7 +27,7 @@ All downloads are also on the [Releases page](https://github.com/MidhunkMadhu/pi
 5. **Save the pictures.** Tap **Export PNGs** to save every slide as an image. On Android the pictures go to the usual save location; tick **Choose another folder…** to pick a different place.
 6. **Continue later.** Use **Project options → Save project**, then **Open project…** next time.
 
-On Android a few buttons have shorter names: **Settings** (Slide settings), **File options** (Project options) and **Save** (Export PNGs). The remaining tools are under **Options**.
+On Android a few buttons have shorter names: **Settings** (Slide settings), **File options** (Project options) and **Save** (Export PNGs). Use **Add photo** or **Stickers** below the slide. For editable text symbols, choose **Options → Symbols**. The trash button beside **Auto carousel maker** deletes the selected object.
 
 ## Source code
 
