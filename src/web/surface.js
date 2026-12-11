@@ -103,11 +103,12 @@ export function attachSurface(
   const clipboard = attachTextClipboard(editor, textActions, () => startText(editableKey(selected)));
   const ribbon = $('text-ribbon');
   const positionButtons = textActions.querySelectorAll('[data-position]');
-  const formatGroups = [ribbon,textActions];
+  const ribbons = isAndroid ? [ribbon, $('android-alignment')] : [ribbon];
+  const formatGroups = [...ribbons, textActions];
   const inFormatControls = node => formatGroups.some(group=>group.contains(node));
   const toggles = ribbon.querySelectorAll('[data-toggle]');
-  const alignButtons = ribbon.querySelectorAll('[data-align]');
-  const ribbonFields = ribbon.querySelectorAll('[data-field]');
+  const alignButtons = ribbons.flatMap(group => [...group.querySelectorAll('[data-align]')]);
+  const ribbonFields = ribbons.flatMap(group => [...group.querySelectorAll('[data-field]')]);
   let multi = [], flowPreview = new Map();
   const keys = () => multi.length ? [...multi] : selected === null ? [] : [selected];
   const objectAt = key => typeof key === 'number' ? current().elements[key] : flowPreview.get(key);
@@ -219,7 +220,7 @@ export function attachSurface(
   }
   function setDeleteLabel(label) {
     const button = $('layer-delete');
-    button.lastChild.textContent = isAndroid ? 'Delete' : label;
+    if (!isAndroid) button.lastChild.textContent = label;
     button.setAttribute('aria-label', label);
     button.title = label + ' (Delete or Backspace)';
   }
@@ -235,7 +236,7 @@ export function attachSurface(
     }
     textActions.hidden = !isText;
     for (const button of clipboardButtons) button.hidden = grouped;
-    ribbon.disabled = !isText;
+    for (const group of ribbons) group.disabled = !isText;
     if (ribbon.disabled) showExtraFormat(false);
     $('selection-pane').hidden = !el || !!collageEditor;
     $('style-pane').hidden = !!el;
@@ -1049,7 +1050,7 @@ export function attachSurface(
     if (!obj() || drag || e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey ||
         e.shiftKey || $('dialog').open || document.querySelector('main').inert) return;
     if (e.target.isContentEditable || e.target.closest?.('input, textarea, select')) return;
-    if (e.target !== document.body && !e.target.closest?.('.stage, #inspector')) return;
+    if (e.target !== document.body && !e.target.closest?.('.stage, #inspector, #text-ribbon')) return;
     e.preventDefault();
     if (!e.repeat) deleteSelectedObject();
   });

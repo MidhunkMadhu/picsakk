@@ -35,6 +35,7 @@ const paths = {
   redo: 'm15 4 6 6-6 6 M20 10H10a7 7 0 0 0-7 7v3',
   copy: 'M8 8h12v13H8z M16 5V3H4v13h1',
   trash: 'M3 6h18 M9 6V3h6v3 M6 6l1 14h10l1-14 M10 10v6m4-6v6',
+  settings: 'M10 3h4l.5 2.5 2 .9 2.2-1.1 2 3.4-1.8 1.7v3.2l1.8 1.7-2 3.4-2.2-1.1-2 .9L14 21h-4l-.5-2.5-2-.9-2.2 1.1-2-3.4 1.8-1.7v-3.2L3.3 8.7l2-3.4 2.2 1.1 2-.9z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   sliders: 'M4 7h8m4 0h4 M4 17h3m5 0h8 M12 4v6 M9 14v6',
   type: 'M4 6V4h16v2 M12 4v16 M8 20h8',
   palette:
@@ -42,11 +43,11 @@ const paths = {
   fit: 'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
   close: 'm6 6 12 12M18 6 6 18'
 };
-for (const el of document.querySelectorAll('[data-icon]')) {
-  el.outerHTML =
-      '<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' +
-      paths[el.dataset.icon] + '"/></svg>';
+function iconMarkup(name) {
+  return '<svg class="ico" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+      paths[name] + '"/></svg>';
 }
+for (const el of document.querySelectorAll('[data-icon]')) el.outerHTML = iconMarkup(el.dataset.icon);
 let surface, dirty = false, ready = false, storedSnapshot, group = null, lastEdit = 0;
 const history = [], future = [];
 let project = blankProject(), index = 0, renderId = 0, timer, installPrompt = null;
@@ -755,19 +756,35 @@ function attachAndroidSlideTools() {
   more.textContent = 'Options';
   more.setAttribute('aria-haspopup', 'dialog');
   more.setAttribute('aria-controls', 'dialog');
-  $('slide-settings').textContent = 'Settings';
-  row.append($('insert-text'), $('slide-settings'), more, $('layer-delete'));
-  const formatRow = stage.querySelector('.format-row');
-  stage.querySelector('.mat').after(stage.querySelector('.stage-foot'), row, formatRow, $('extra-format'));
-  new ResizeObserver(() => {
-    stage.style.setProperty('--format-height',formatRow.offsetHeight + 'px');
-  }).observe(formatRow);
+  const settings = $('slide-settings'), photo = $('insert-image');
+  settings.innerHTML = iconMarkup('settings');
+  for (const [button, label] of [[settings, 'Settings'], [photo, 'Add photo'], [$('insert-text'), 'Add text'],
+                                 [$('layer-delete'), 'Delete object'], [$('undo'), 'Undo'], [$('redo'), 'Redo']]) {
+    button.replaceChildren(button.querySelector('svg'));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+  // Keep the photo command in its original Options position as well as on the toolbar.
+  row.append($('insert-text'), settings, $('layer-delete'));
+  const commands = [...stage.querySelectorAll('.stage-head button, .insert-bar button, .stage-foot .tools button'), $('add')];
+  settings.before(photo);
+  row.append(more);
+
+  const formatRow = stage.querySelector('.format-row'), ribbon = $('text-ribbon');
+  const alignment = document.createElement('fieldset');
+  alignment.id = 'android-alignment';
+  alignment.setAttribute('aria-label', 'Text alignment and appearance');
+  alignment.disabled = ribbon.disabled;
+  alignment.append(ribbon.querySelector('[aria-label="Alignment"]'), ribbon.querySelector('.ribbon-color'), $('more-format'));
+  ribbon.before(alignment);
+  for (const input of ribbon.querySelectorAll('input[type=number]')) input.inputMode = 'decimal';
+  document.querySelector('.document-head').after(ribbon);
+  stage.querySelector('.mat').after(formatRow, row, $('extra-format'));
 
   more.onclick = () => {
     dialog('Options', '<div class="android-option-list"></div>');
     const list = $('dialog-body').firstElementChild;
-    const commands = stage.querySelectorAll('.stage-head button, .insert-bar button, .stage-foot .tools button');
-    for (const command of [...commands, $('add')]) {
+    for (const command of commands) {
       if (command.hidden || getComputedStyle(command).display === 'none') continue;
       const button = document.createElement('button');
       button.textContent = command.getAttribute('aria-label') || command.textContent.trim();
