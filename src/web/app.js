@@ -593,7 +593,8 @@ $('project').onclick = () => {
     }
   };
   $('project-info').textContent =
-      'Drafts save on this device. Save a JSON copy to continue on another device.';
+      'Picsakk ' + document.querySelector('meta[name=application-version]').content +
+      ' · Drafts save on this device. Save a JSON copy to continue on another device.';
   $('save-pptx').onclick = () => documentExport('pptx');
   $('save-pdf').onclick = () => documentExport('pdf');
   $('open-json').onclick = () => $('project-file').click();

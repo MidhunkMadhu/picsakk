@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import zipfile
+from xml.etree import ElementTree
 
 root = Path(__file__).resolve().parents[1]
 dist = root / "web"
@@ -16,6 +17,12 @@ out.mkdir(parents=True, exist_ok=True)
 
 def data_url(path, mime):
     return "data:" + mime + ";base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+
+html = (dist / "index.html").read_text()
+manifest = ElementTree.parse(root / "android/AndroidManifest.xml").getroot()
+version = manifest.attrib["{http://schemas.android.com/apk/res/android}versionName"]
+if f'<meta name="application-version" content="{version}">' not in html:
+    raise SystemExit("The web and Android release versions must match.")
 
 # Cache names include the bytes of every resource. Caching is atomic per release.
 resources = sorted(p for p in dist.rglob("*") if p.is_file() and p.name not in {"sw.js", ".DS_Store"})
@@ -70,7 +77,6 @@ for name in ["collage", "dimensions", "font-catalog", "text-runs", "symbols", "b
     if name == "app":
         js = "const embeddedCredits = " + json.dumps(credits) + ";\n" + js
     modules.append("const module_" + name.replace("-", "_") + " = (()=>{\n" + js + "\nreturn {" + ", ".join(symbols) + "};\n})();")
-html = (dist / "index.html").read_text()
 html = html.replace('<link rel="manifest" href="./manifest.webmanifest">', "")
 html = html.replace('./icons/icon-192.png', data_url(dist / "icons/icon-192.png", "image/png"))
 html = html.replace('<link rel="stylesheet" href="./style.css">', '<style>\n' + (dist / "style.css").read_text() + '\n</style>')

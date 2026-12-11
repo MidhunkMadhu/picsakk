@@ -7,8 +7,11 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+from xml.etree import ElementTree
 
 root = Path(__file__).resolve().parents[1]
+manifest = ElementTree.parse(root / "android/AndroidManifest.xml").getroot()
+android_ns = "{http://schemas.android.com/apk/res/android}"
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 out = parser.parse_args().output.resolve()
@@ -32,8 +35,8 @@ with tempfile.TemporaryDirectory() as work:
         macos.mkdir(parents=True)
         res.mkdir()
         plist = dict(CFBundleName="Picsakk", CFBundleDisplayName="Picsakk",
-                     CFBundleIdentifier="io.github.midhunkmadhu.picsakk", CFBundleVersion="35",
-                     CFBundleShortVersionString="1.0.0", CFBundleIconFile="Studio.icns",
+                     CFBundleIdentifier="io.github.midhunkmadhu.picsakk", CFBundleVersion=manifest.attrib[android_ns + "versionCode"],
+                     CFBundleShortVersionString=manifest.attrib[android_ns + "versionName"], CFBundleIconFile="Studio.icns",
                      CFBundleExecutable="Picsakk", CFBundlePackageType="APPL",
                      LSMinimumSystemVersion="13.3", NSHighResolutionCapable=True,
                      NSPrincipalClass="NSApplication")
