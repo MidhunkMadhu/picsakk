@@ -378,6 +378,7 @@ export function attachSurface(
       existing.delete(key);
       el.dataset.key = key;
       el.className = 'hit movable' + (isText ? ' text-hit' : '') + (grouped && multi.includes(b.key) ? ' in-group' : selected === b.key ? ' active' : '');
+      el.classList.toggle('empty-text', b.type === 'text' && !b.text.trim());
       el.setAttribute('aria-pressed',String(grouped ? multi.includes(b.key) : selected===b.key));
       el.setAttribute('aria-label', 'Select ' + describe(b));
       position(el, b, page);
@@ -438,11 +439,31 @@ export function attachSurface(
     range.setStart(pos.offsetNode,pos.offset); range.collapse(true);
     return range;
   }
+  function focusText(tap, previousBounds) {
+    editor.focus({preventScroll:true});
+    let range;
+    if (tap && previousBounds.width && previousBounds.height) {
+      const bounds = layer.getBoundingClientRect();
+      const x = bounds.left + (tap.clientX - previousBounds.left) * bounds.width / previousBounds.width;
+      const y = bounds.top + (tap.clientY - previousBounds.top) * bounds.height / previousBounds.height;
+      range = caretAt(x,y);
+    }
+    if (!range || !editor.contains(range.startContainer)) {
+      range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(!obj().text);
+    }
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    if (isAndroid && document.activeElement === editor) window.CarouselAndroid.showTextKeyboard?.();
+  }
   function startText(key, tap, previousBounds) {
     if (selected !== key || multi.length) select(key);
     inline = key;
     if (hasStyledText(obj())) editor.replaceChildren(...textSpans(obj()));
-    else editor.textContent = obj().text;
+    else if (obj().text) editor.textContent = obj().text;
+    else editor.replaceChildren(document.createElement('br'));
     layer.classList.add('editing');
     previewGesture();
     editorFrame.hidden = editor.hidden = false;
@@ -451,24 +472,7 @@ export function attachSurface(
     editor.lang = obj()?.lang || current().lang;
     editor.dir = 'auto';
     drawHits();
-    editor.focus({preventScroll: true});
-    {
-      let range;
-      if (tap && previousBounds.width && previousBounds.height) {
-        const bounds = layer.getBoundingClientRect();
-        const x = bounds.left + (tap.clientX - previousBounds.left) * bounds.width / previousBounds.width;
-        const y = bounds.top + (tap.clientY - previousBounds.top) * bounds.height / previousBounds.height;
-        range = caretAt(x,y);
-      }
-      if (!range || !editor.contains(range.startContainer)) {
-        range = document.createRange();
-        range.selectNodeContents(editor);
-        range.collapse(false);
-      }
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-    }
+    focusText(tap, previousBounds);
     rememberTextRange();
     clipboard.remember();
   }
@@ -497,6 +501,7 @@ export function attachSurface(
     const range = selection.rangeCount ? selection.getRangeAt(0) : null;
     const content = editorContent(editor,range);
     updateText(el,content.text,beforeInput);
+    layer.querySelector('.active')?.classList.toggle('empty-text', !el.text.trim());
     beforeInput = null;
     offsets = {start:content.start,end:content.end};
     const page = pageSize(current());
@@ -571,16 +576,23 @@ export function attachSurface(
                    (e.clientY - bounds.top) * page.h / bounds.height);
       return;
     }
-    const hit = e.target.closest('.hit');
+    // Touch target adjustment can send a tap in a short text box to a nearby handle.
+    const target = e.pointerType === 'touch' ? document.elementFromPoint(e.clientX,e.clientY) || e.target : e.target;
+    if (editor.contains(target) && inline !== null) {
+      e.preventDefault();
+      focusText(e, layer.getBoundingClientRect());
+      return;
+    }
+    const hit = target.closest('.hit');
     if (!hit) {
       select(null);
       return;
     }
     e.preventDefault();
-    const corner = e.target.dataset.corner, edge = e.target.classList.contains('move-edge');
+    const corner = target.dataset.corner, edge = target.classList.contains('move-edge');
     const key = editableKey(decode(hit));
     const textInterior = !corner && !edge && current().elements[key]?.type === 'text';
-    if (textInterior && !isAndroid) {
+    if (textInterior && e.pointerType === 'mouse') {
       startText(key,e,layer.getBoundingClientRect());
       const selection = window.getSelection(), anchor = selection.anchorNode, offset = selection.anchorOffset;
       if (e.pointerType === 'mouse' && anchor) {
@@ -596,7 +608,7 @@ export function attachSurface(
       }
       return;
     }
-    const secondTap = textInterior && lastTextTap?.object === current().elements[key] &&
+    const secondTap = (corner || edge) && lastTextTap?.object === current().elements[key] &&
         performance.now() - lastTextTap.time <= 400 && Math.hypot(e.clientX-lastTextTap.x, e.clientY-lastTextTap.y) <= 24;
     select(key);
     layer.focus({preventScroll: true});
@@ -649,12 +661,11 @@ export function attachSurface(
       inspector();
       drawHits();
       if (canceled) render(); else edited();
+    } else if (!canceled && obj()?.type === 'text') {
+      if ((!d.corner && !d.edge) || d.secondTap) startText(d.key, e, d.rect);
+      else lastTextTap = {object:obj(), time:performance.now(), x:e.clientX, y:e.clientY};
     } else if (!canceled && !d.corner) {
       showInspector(true);
-      if (!d.edge && obj()?.type === 'text') {
-        if (d.secondTap) startText(d.key, e, d.rect);
-        else lastTextTap = {object:obj(), time:performance.now(), x:e.clientX, y:e.clientY};
-      }
       if (obj()?.type === 'collage') openCollage(obj());
     }
   }

@@ -9,6 +9,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Base64;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -250,6 +251,13 @@ public final class StudioActivity extends Activity {
         }
     }
     private final class ExportBridge {
+        @JavascriptInterface public void showTextKeyboard() {
+            editor.post(() -> {
+                if (editor.hasWindowFocus() && editor.hasFocus()) {
+                    getSystemService(InputMethodManager.class).showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT);
+                }
+            });
+        }
         @JavascriptInterface public void setEditorBackEnabled(boolean enabled) {
             runOnUiThread(() -> {
                 if (isDestroyed() || editorBackEnabled == enabled) return;

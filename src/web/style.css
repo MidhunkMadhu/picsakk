@@ -603,7 +603,8 @@ dialog p {
 #inline-text {position:absolute;z-index:5;resize:none;margin:0;min-height:0;border:0;border-radius:0;outline:0;box-shadow:none;background:transparent;overflow:auto}
 .hit.text-hit:is(:hover,:focus-visible,.active) {outline:1px solid #34383c;outline-offset:0;box-shadow:0 0 0 2px #ffffffbf}
 /* While typing, selection drags inside the frame belong to the editor, right up to the first character. */
-#hit-layer.editing .hit.active {z-index:4;pointer-events:none;outline-style:dashed}
+#hit-layer.editing .hit.active {z-index:6;pointer-events:none}
+#hit-layer .hit.empty-text {outline:1px dashed #525860;outline-offset:0;box-shadow:0 0 0 1px #ffffffbf}
 #hit-layer.editing .hit.active .resize-grip,.move-edge {pointer-events:auto}
 .move-edge {position:absolute;cursor:grab;touch-action:none}
 .move-edge:active {cursor:grabbing}
@@ -629,7 +630,9 @@ dialog p {
 .type-toggles,.ribbon-spacing {display:inline-flex;align-items:center;gap:2px}
 .type-toggles button[aria-pressed=true],#text-actions button[aria-pressed=true] {background:#e5e9ff;color:#2937a0;border-color:#94a1e9}
 .ribbon-color {position:relative;display:grid;justify-items:center;align-content:center;width:32px;height:32px;border:1px solid var(--line);border-radius:6px;font:600 16px/1 sans-serif}
-#text-ribbon .ribbon-color input {width:20px;height:6px;border:0;padding:0;cursor:pointer}
+:is(#text-ribbon,#android-alignment) .ribbon-color input {
+  width:20px;max-width:100%;min-width:0;height:6px;min-height:0;margin:0;padding:0;border:0;cursor:pointer
+}
 .ribbon-color input::-webkit-color-swatch-wrapper {padding:0}
 .ribbon-color input::-webkit-color-swatch {border:0}
 .ribbon-color:focus-within {outline:2px solid var(--blue)}
